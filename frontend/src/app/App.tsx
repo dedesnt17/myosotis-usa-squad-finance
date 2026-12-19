@@ -1,0 +1,50 @@
+﻿import { Navigate, Route, Routes } from "react-router-dom";
+import { DashboardAccessRoute, KnownRoleRoute, OwnerOnlyRoute, ProtectedRoute, PublicOnlyRoute } from "./route-guards";
+import { LoginPage } from "../features/auth/LoginPage";
+import { AccessDeniedPage } from "../features/auth/AccessDeniedPage";
+import { AppShell } from "../components/layout/AppShell";
+import { DashboardPage } from "../features/dashboard/DashboardPage";
+import { AiWorkspacePage } from "../features/ai-workspace/AiWorkspacePage";
+import { FinanceCenterPage } from "../features/finance/FinanceCenterPage";
+import { ContractsPage } from "../features/contracts/ContractsPage";
+import { TaskCenterPage } from "../features/tasks/TaskCenterPage";
+import { ReportsPage } from "../features/reports/ReportsPage";
+import { ActivityLogsPage } from "../features/activity-logs/ActivityLogsPage";
+
+export function App() {
+  return (
+    <Routes>
+      <Route element={<PublicOnlyRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        {/* Unknown/unauthorized role can still reach a safe denied page (and logout). */}
+        <Route path="/access-denied" element={<AccessDeniedPage />} />
+
+        <Route element={<KnownRoleRoute />}>
+          <Route element={<AppShell />}>
+            <Route element={<DashboardAccessRoute />}>
+              <Route path="/" element={<DashboardPage />} />
+            </Route>
+
+            <Route element={<OwnerOnlyRoute />}>
+              <Route path="/ai-workspace" element={<AiWorkspacePage />} />
+              <Route path="/finance" element={<FinanceCenterPage />} />
+              <Route path="/contracts" element={<ContractsPage />} />
+              <Route path="/tasks" element={<TaskCenterPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/activity-logs" element={<ActivityLogsPage />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/access-denied" replace />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

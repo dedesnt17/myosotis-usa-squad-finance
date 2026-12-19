@@ -1,0 +1,53 @@
+﻿services:
+  - type: web
+    name: myosotis-usa-squad-api-staging
+    runtime: python
+    plan: free
+    # Set rootDir to repository root so requirements.txt at root is used.
+    buildCommand: pip install -r requirements.txt
+    startCommand: cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: APP_ENV
+        value: staging
+      - key: APP_TIMEZONE
+        value: Asia/Jakarta
+      - key: APP_CURRENCY
+        value: IDR
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: DB_POOL_SIZE
+        value: "2"
+      - key: DB_MAX_OVERFLOW
+        value: "0"
+      - key: DB_POOL_TIMEOUT_SECONDS
+        value: "30"
+      - key: SESSION_SECRET_KEY
+        sync: false
+      - key: CSRF_SECRET_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://finance.usafinance.my.id
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_MODEL
+        value: ""
+      - key: OPENROUTER_TIMEOUT_SECONDS
+        value: "20"
+      - key: OPENROUTER_MAX_RETRIES
+        value: "1"
+      - key: OPENROUTER_APP_NAME
+        value: Myosotis x USA Squad
+      - key: OPENROUTER_SITE_URL
+        value: https://finance.usafinance.my.id
+      - key: OPENROUTER_PRICING_VALIDATED
+        value: "false"
+      - key: OPENROUTER_PRICING_SOURCE
+        value: ""
