@@ -3,9 +3,11 @@ import { useAuth } from "../../lib/auth/AuthContext";
 import { EmptyState, ErrorState } from "../../components/feedback/States";
 import { ApiError, NetworkError } from "../../lib/api/client";
 import { TransactionFormModal } from "./components/TransactionFormModal";
+import { AccountFormModal } from "./components/AccountFormModal";
 import {
   approveTransaction,
   cancelTransaction,
+  createAccount,
   createTransactionDraft,
   fetchAccountBalances,
   fetchAccounts,
@@ -29,6 +31,7 @@ import {
   type AccountBalance,
   type CashflowSummary,
   type ChartOfAccount,
+  type ChartOfAccountCreateInput,
   type FinancialTransaction,
   type JournalEntry,
   type TransactionApproval,
@@ -174,7 +177,8 @@ const CONFIRM_BUTTON: Record<ConfirmKind, string> = {
 };
 
 export function FinanceCenterPage() {
-  const { markSessionExpired } = useAuth();
+  const { markSessionExpired, user } = useAuth();
+  const isOwner = user?.role === "owner";
   const [tab, setTab] = useState<TabKey>("overview");
 
   const [summary, setSummary] = useState<CashflowSummary | null>(null);
@@ -189,6 +193,9 @@ export function FinanceCenterPage() {
   const [loaded, setLoaded] = useState<Record<TabKey, boolean>>({ overview: false, transactions: false, approvals: false, coa: false, journals: false });
 
   const [draftForm, setDraftForm] = useState<{ mode: "create" | "edit"; tx?: FinancialTransaction } | null>(null);
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const [accountSaveBusy, setAccountSaveBusy] = useState(false);
+  const [accountSaveError, setAccountSaveError] = useState<string | null>(null);
   const [selectedTx, setSelectedTx] = useState<FinancialTransaction | null>(null);
   const [detailApprovals, setDetailApprovals] = useState<TransactionApproval[]>([]);
   const [detailJournals, setDetailJournals] = useState<JournalEntry[]>([]);
@@ -342,6 +349,28 @@ export function FinanceCenterPage() {
       if (accounts.length === 0) { setAccounts(await fetchAccounts()); }
     } catch (e) { handleErr(e, "transactions"); return; }
     setDraftForm({ mode: "create" });
+  };
+
+  const submitAccountForm = async (payload: ChartOfAccountCreateInput) => {
+    if (accountSaveBusy) return;
+    setAccountSaveBusy(true);
+    setAccountSaveError(null);
+    try {
+      await createAccount(payload);
+      setShowAccountForm(false);
+      setActionMsg({ tone: "ok", text: `Akun ${payload.code} - ${payload.name} berhasil dibuat.` });
+      await loadCOA();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { markSessionExpired(); return; }
+      if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
+        const safeDetail = e.detail?.trim();
+        setAccountSaveError(safeDetail || errMsg(e));
+        return;
+      }
+      setAccountSaveError(errMsg(e));
+    } finally {
+      setAccountSaveBusy(false);
+    }
   };
 
   const openEditForm = (tx: FinancialTransaction) => setDraftForm({ mode: "edit", tx });
@@ -619,7 +648,18 @@ export function FinanceCenterPage() {
         <section className="panel">
           <div className="panel-head">
             <div><p className="panel-label">Chart of Accounts</p><h3>Daftar akun</h3></div>
-            <button className="btn btn-secondary btn-small" onClick={() => void loadCOA()} disabled={loading.coa}>Refresh</button>
+            <div className="row-actions">
+              <button className="btn btn-secondary btn-small" onClick={() => void loadCOA()} disabled={loading.coa}>Refresh</button>
+              {isOwner && (
+                <button
+                  className="btn btn-primary btn-small"
+                  onClick={() => { setAccountSaveError(null); setShowAccountForm(true); }}
+                  disabled={loading.coa || accountSaveBusy}
+                >
+                  Tambah Akun
+                </button>
+              )}
+            </div>
           </div>
           {errors.coa && <ErrorState title="Gagal memuat COA" detail={errors.coa} onRetry={loadCOA} />}
           {loading.coa ? <LoadingBlock label="Memuat chart of accounts..." /> : accounts.length === 0 && !errors.coa ? (
@@ -761,6 +801,15 @@ export function FinanceCenterPage() {
           error={actionMsg && actionMsg.tone === "err" ? actionMsg.text : null}
           onClose={() => setDraftForm(null)}
           onSubmit={submitDraftForm}
+        />
+      )}
+
+      {showAccountForm && isOwner && (
+        <AccountFormModal
+          busy={accountSaveBusy}
+          error={accountSaveError}
+          onClose={() => { if (!accountSaveBusy) { setShowAccountForm(false); setAccountSaveError(null); } }}
+          onSubmit={submitAccountForm}
         />
       )}
 

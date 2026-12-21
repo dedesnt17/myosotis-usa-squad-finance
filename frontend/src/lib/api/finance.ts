@@ -144,6 +144,23 @@ export interface TransactionActionInput {
   idempotency_key?: string;
 }
 
+export type FinanceCashflowCategory = "operating" | "investing" | "financing" | "non_cash";
+export type FinanceNormalBalance = "debit" | "credit";
+
+export interface ChartOfAccountCreateInput {
+  code: string;
+  name: string;
+  category?: string | null;
+  account_type: FinanceAccountType;
+  account_subtype?: FinanceAccountSubtype | null;
+  cashflow_category?: FinanceCashflowCategory | null;
+  normal_balance?: FinanceNormalBalance | null;
+  parent_id?: string | null;
+  is_postable?: boolean;
+  is_active?: boolean;
+  description?: string | null;
+}
+
 export async function fetchAccounts(): Promise<ChartOfAccount[]> {
   // Backend Phase D mengembalikan array bare untuk GET /finance/accounts.
   // Bentuk { items } tetap diterima agar client aman jika kontrak dibungkus later.
@@ -151,6 +168,14 @@ export async function fetchAccounts(): Promise<ChartOfAccount[]> {
     "/api/v1/finance/accounts",
   );
   return Array.isArray(res) ? res : res.items;
+}
+
+export async function createAccount(payload: ChartOfAccountCreateInput): Promise<ChartOfAccount> {
+  return apiRequest<ChartOfAccount>("/api/v1/finance/accounts", {
+    method: "POST",
+    body: payload,
+    csrf: true,
+  });
 }
 
 export async function fetchTransactions(status?: string): Promise<FinancialTransaction[]> {
