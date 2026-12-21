@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+﻿import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { canAccessOwnerWorkspace, isKnownRole, roleLabel } from "../../lib/auth/roles";
@@ -32,6 +32,7 @@ export function AppShell() {
 
   const items = useMemo(() => NAV_ITEMS.filter((i) => (i.ownerOnly ? isOwner : true)), [isOwner]);
   const active = items.find((i) => (i.to === "/" ? location.pathname === "/" : location.pathname.startsWith(i.to)));
+  const today = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(new Date()), []);
 
   const handleLogout = async () => {
     setLogoutError(null);
@@ -54,7 +55,7 @@ export function AppShell() {
           <div className="brand-mark" aria-hidden="true">M</div>
           <div>
             <div className="brand-title">MYOSOTIS</div>
-            <div className="brand-subtitle">USA Squad</div>
+            <div className="brand-subtitle">USA Squad finance workspace</div>
           </div>
         </div>
 
@@ -106,7 +107,7 @@ export function AppShell() {
             <span />
           </button>
           <div>
-            <div className="topbar-kicker">Myosotis x USA Squad</div>
+            <div className="topbar-kicker">Myosotis x USA Squad / {today}</div>
             <h1 className="topbar-title">{active?.label || "Workspace"}</h1>
           </div>
           <div className="topbar-right">
