@@ -1,4 +1,4 @@
-﻿"""Application configuration loaded from backend/.env via Pydantic Settings."""
+"""Application configuration loaded from backend/.env via Pydantic Settings."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -131,13 +131,32 @@ class Settings(BaseSettings):
         # Never include raw URL/credentials in error messages.
         return "Invalid DATABASE_URL configuration."
 
+    @staticmethod
+    def _is_production_env(app_env: str) -> bool:
+        return (app_env or "").strip().lower() == "production"
+
     def build_database_url(self) -> URL:
         """Build a SQLAlchemy connection URL for PostgreSQL using Psycopg 3.
 
-        Prefers DATABASE_URL (for Neon/managed Postgres) and falls back to DB_*.
+        Production (fail-hard): requires explicit DATABASE_URL, no DB_* fallback,
+        requires DB_SSLMODE=require and final URL sslmode=require, and only allows
+        the postgresql+psycopg driver.
+        Non-production: preserves existing DATABASE_URL-first behavior with DB_* fallback.
         Credentials are never logged.
         """
         raw = self.database_url.get_secret_value().strip()
+        is_prod = self._is_production_env(self.app_env)
+        sslmode = self.db_sslmode.strip()
+
+        if is_prod:
+            if not raw:
+                raise ValueError(
+                    "DATABASE_URL is required when APP_ENV=production. "
+                    "Set DATABASE_URL explicitly; DB_* fallback is disabled in production."
+                )
+            if sslmode != "require":
+                raise ValueError("DB_SSLMODE must be 'require' when APP_ENV=production.")
+
         if raw:
             try:
                 url = make_url(raw)
@@ -147,14 +166,32 @@ class Settings(BaseSettings):
                 driver = self._normalize_database_driver(url.drivername)
             except Exception:
                 raise ValueError("Unsupported DATABASE_URL driver.") from None
+            if is_prod and driver != "postgresql+psycopg":
+                raise ValueError("Production DATABASE_URL must use the 'postgresql+psycopg' driver.")
             url = url.set(drivername=driver)
             if not url.host or not url.database:
                 raise ValueError("DATABASE_URL must include host and database name.")
-            # Enforce/normalize SSL mode when explicitly configured.
-            sslmode = self.db_sslmode.strip()
+
+            # Preserve existing query params; enforce/normalize SSL mode when configured.
+            existing_sslmode = (url.query.get("sslmode") or "").strip()
             if sslmode:
+                if is_prod and sslmode != "require":
+                    raise ValueError("DB_SSLMODE must be 'require' when APP_ENV=production.")
+                if is_prod and existing_sslmode and existing_sslmode.lower() != "require":
+                    raise ValueError("Production DATABASE_URL must not disable SSL (sslmode=require).")
                 url = url.update_query_dict({"sslmode": sslmode})
+            elif is_prod:
+                # Defensive: production requires explicit DB_SSLMODE=require above.
+                raise ValueError("DB_SSLMODE must be 'require' when APP_ENV=production.")
+
+            final_sslmode = (url.query.get("sslmode") or "").strip().lower()
+            if is_prod and final_sslmode != "require":
+                raise ValueError("Production DATABASE_URL must include sslmode=require.")
             return url
+
+        if is_prod:
+            # Defensive guard; production must not use DB_* fallback/default localhost values.
+            raise ValueError("DATABASE_URL is required when APP_ENV=production.")
 
         url = URL.create(
             drivername="postgresql+psycopg",
@@ -164,7 +201,6 @@ class Settings(BaseSettings):
             port=self.db_port,
             database=self.db_name,
         )
-        sslmode = self.db_sslmode.strip()
         if sslmode:
             url = url.update_query_dict({"sslmode": sslmode})
         return url

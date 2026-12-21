@@ -31,14 +31,40 @@ from app.core.security import hash_password
 PROTECTED_DB_NAMES = {"myosotis_usa_squad", "myosotis_usa_squad_test"}
 # Owner-approved staging target (Neon): project old-sound-21742685, branch br-gentle-moon-bi078rgo.
 ALLOWED_STAGING_DB_NAME = "neondb"
+ALLOWED_STAGING_HOST = "ep-curly-field-bit2dihq.c-5.ap-southeast-1.aws.neon.tech"
+# Explicit cross-environment deny: production host must never be accepted by staging scripts.
+KNOWN_PRODUCTION_HOST = "ep-dawn-mountain-bi8yj7qt.c-5.ap-southeast-1.aws.neon.tech"
+ALLOWED_DB_PORT = 5432
 REQUIRED_ALEMBIC_REVISION = "0005_f2_user_mgmt_schema"
 MIN_PASSWORD_LENGTH = 8
 USERNAME_RE = re.compile(r"[A-Za-z0-9._-]+")
+HOSTNAME_RE = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?" )
 
 
 def _fail(message: str, exit_code: int = 2) -> "None":
     print(f"ERROR: {message}", file=sys.stderr)
     raise SystemExit(exit_code)
+
+
+def _validate_hostname_canonical(host: str, *, field: str) -> str:
+    h = (host or "").strip()
+    if not h:
+        _fail(f"{field} is required.")
+    if h.endswith('.'):
+        _fail(f"{field} must not use a trailing dot.")
+    if h != h.lower():
+        _fail(f"{field} must use lowercase canonical form.")
+    if not HOSTNAME_RE.fullmatch(h) or '..' in h:
+        _fail(f"{field} is malformed.")
+    return h
+
+
+def _validate_port(port: int | None, *, field: str) -> int:
+    # Accept omitted port only when explicitly normalized to approved default (5432).
+    effective = ALLOWED_DB_PORT if port is None else port
+    if effective != ALLOWED_DB_PORT:
+        _fail(f"{field} must use port {ALLOWED_DB_PORT}.")
+    return effective
 
 
 def _validate_settings(settings: Settings, *, expected_db_name: str, expected_host: str) -> None:
@@ -48,20 +74,28 @@ def _validate_settings(settings: Settings, *, expected_db_name: str, expected_ho
         _fail("DATABASE_URL must be set explicitly for staging bootstrap (no DB_* fallback).")
     if expected_db_name != ALLOWED_STAGING_DB_NAME:
         _fail(f"Expected DB name must be '{ALLOWED_STAGING_DB_NAME}'.")
-    if not expected_host.strip():
-        _fail("--expected-host is required.")
+    expected_host_clean = _validate_hostname_canonical(expected_host, field="--expected-host")
+    if expected_host_clean == KNOWN_PRODUCTION_HOST:
+        _fail("Expected host matches the approved production host. Refusing staging target.")
+    if expected_host_clean != ALLOWED_STAGING_HOST:
+        _fail("Expected host is not the approved staging host. Refusing.")
     # quick denylist by configured URL before connect
     url = settings.build_database_url()
     db_name = (url.database or "").strip()
-    host = (url.host or "").strip()
+    host = _validate_hostname_canonical(url.host or "", field="Configured DATABASE_URL host")
+    port = _validate_port(url.port, field="Configured DATABASE_URL port")
     if db_name in PROTECTED_DB_NAMES:
         _fail(f"Refusing protected database target '{db_name}'.")
     if db_name != expected_db_name:
         _fail("Configured DATABASE_URL database name does not match --expected-db-name.")
-    if host != expected_host.strip():
+    if host != expected_host_clean:
         _fail("Configured DATABASE_URL host does not match --expected-host.")
-    if not host:
-        _fail("DATABASE_URL host missing.")
+    if host == KNOWN_PRODUCTION_HOST:
+        _fail("Configured DATABASE_URL host matches the approved production host. Refusing.")
+    if host != ALLOWED_STAGING_HOST:
+        _fail("Configured DATABASE_URL host is not the approved staging host. Refusing.")
+    if port != ALLOWED_DB_PORT:
+        _fail("Configured DATABASE_URL port is not the approved staging port. Refusing.")
 
 
 def _validate_username(username: str) -> str:
@@ -142,6 +176,14 @@ def main(argv: list[str] | None = None) -> int:
             _fail(f"Connected database is '{current}', expected '{expected_db_name}'.")
         if current in PROTECTED_DB_NAMES or current != ALLOWED_STAGING_DB_NAME:
             _fail("Connected database is not the allowed staging database.")
+        runtime_host = _validate_hostname_canonical(url.host or "", field="Configured DATABASE_URL host")
+        runtime_port = _validate_port(url.port, field="Configured DATABASE_URL port")
+        if (
+            runtime_host == KNOWN_PRODUCTION_HOST
+            or runtime_host != ALLOWED_STAGING_HOST
+            or runtime_port != ALLOWED_DB_PORT
+        ):
+            _fail("Runtime database host identity check failed for staging target.")
 
         rev_rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
         if len(rev_rows) != 1 or rev_rows[0][0] != REQUIRED_ALEMBIC_REVISION:
