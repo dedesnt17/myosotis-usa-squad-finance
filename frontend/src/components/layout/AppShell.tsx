@@ -52,7 +52,9 @@ export function AppShell() {
     <div className="app-shell">
       <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark" aria-hidden="true">M</div>
+          <div className="brand-mark" aria-hidden="true">
+            <img src="/myosotis-logo.jpg" alt="" className="brand-logo" />
+          </div>
           <div>
             <div className="brand-title">MYOSOTIS</div>
             <div className="brand-subtitle">USA Squad finance workspace</div>
@@ -106,6 +108,7 @@ export function AppShell() {
             <span />
             <span />
           </button>
+          <img src="/myosotis-logo.jpg" alt="" aria-hidden="true" className="topbar-logo" />
           <div>
             <div className="topbar-kicker">Myosotis x USA Squad / {today}</div>
             <h1 className="topbar-title">{active?.label || "Workspace"}</h1>

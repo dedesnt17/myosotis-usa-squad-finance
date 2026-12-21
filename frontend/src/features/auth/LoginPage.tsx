@@ -54,6 +54,7 @@ export function LoginPage() {
     <div className="login-page">
       <div className="login-shell">
         <section className="login-hero">
+          <img src="/myosotis-logo.jpg" alt="Logo Myosotis" className="login-logo" />
           <div className="login-kicker">Myosotis x USA Squad</div>
           <h1 className="login-title">
             <span>USA Squad</span>

@@ -87,6 +87,7 @@ img, svg { display: block; }
   align-items: end;
 }
 .login-hero { padding: 8px 0 24px; max-width: 620px; }
+.login-logo { width: 72px; height: 72px; object-fit: contain; display: block; border-radius: 18px; border: 1px solid #e6e1db; background: #fff; padding: 6px; margin-bottom: 22px; }
 .login-kicker { color: #a06255; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
 .login-kicker::before { content: ""; width: 28px; height: 1px; background: #d8b8af; flex: 0 0 auto; }
 .login-title { margin: 0; font-size: clamp(42px, 5.6vw, 76px); line-height: 0.96; letter-spacing: -0.04em; font-weight: 800; color: #1a1e23; }
@@ -170,8 +171,10 @@ img, svg { display: block; }
 .brand { display: flex; gap: 14px; align-items: center; padding: 4px 8px 24px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .brand-mark {
   width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center;
-  font-weight: 800; font-size: 17px; background: #f3e8e5; color: #b85f4d; border: 1px solid #ead7d1;
+  font-weight: 800; font-size: 17px; background: #fff; color: #b85f4d; border: 1px solid #e6e1db;
+  overflow: hidden; padding: 4px;
 }
+.brand-logo { width: 100%; height: 100%; object-fit: contain; display: block; }
 .brand-title { font-weight: 800; letter-spacing: 0.06em; font-size: 15px; line-height: 1.1; color: #1f2328; }
 .brand-subtitle { margin-top: 5px; color: #7b828c; font-size: 12px; font-weight: 500; letter-spacing: 0.01em; }
 .sidebar-section-label { padding: 0 12px; margin-bottom: 10px; color: #8a9099; }
@@ -227,6 +230,7 @@ img, svg { display: block; }
   padding: 11px; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; flex: 0 0 auto;
 }
 .mobile-menu-btn span { display: block; height: 1.5px; background: #4f5660; border-radius: 2px; }
+.topbar-logo { width: 40px; height: 40px; object-fit: contain; border-radius: 12px; border: 1px solid #e6e1db; background: #fff; padding: 4px; flex: 0 0 auto; }
 .sidebar-backdrop { display: none; }
 
 /* Content / panels */
