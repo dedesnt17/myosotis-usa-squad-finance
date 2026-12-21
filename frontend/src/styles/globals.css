@@ -87,7 +87,7 @@ img, svg { display: block; }
   align-items: end;
 }
 .login-hero { padding: 8px 0 24px; max-width: 620px; }
-.login-logo { width: 72px; height: 72px; object-fit: contain; display: block; border-radius: 18px; border: 1px solid #e6e1db; background: #fff; padding: 6px; margin-bottom: 22px; }
+.login-logo { width: clamp(96px, 10vw, 136px); height: clamp(96px, 10vw, 136px); object-fit: contain; display: block; border-radius: 24px; border: 1px solid #e6e1db; background: #fff; padding: 8px; margin-bottom: 24px; }
 .login-kicker { color: #a06255; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
 .login-kicker::before { content: ""; width: 28px; height: 1px; background: #d8b8af; flex: 0 0 auto; }
 .login-title { margin: 0; font-size: clamp(42px, 5.6vw, 76px); line-height: 0.96; letter-spacing: -0.04em; font-weight: 800; color: #1a1e23; }
