@@ -4,7 +4,7 @@ export function ModulePlaceholder({ title, description, items }: { title: string
   return (
     <div className="page-stack">
       <section className="panel">
-        <p className="eyebrow">Module Preview</p>
+        <p className="eyebrow">Modul</p>
         <h2>{title}</h2>
         <p className="muted">{description}</p>
       </section>
@@ -12,9 +12,9 @@ export function ModulePlaceholder({ title, description, items }: { title: string
         <div className="panel-head">
           <div>
             <p className="panel-label">Rencana fitur</p>
-            <h3>Belum diaktifkan (API/Phase belum tersedia)</h3>
+            <h3>Belum diaktifkan</h3>
           </div>
-          <span className="empty-badge">Placeholder</span>
+          <span className="empty-badge">Belum tersedia</span>
         </div>
         <ul className="simple-list">
           {items.map((item) => <li key={item}>{item}</li>)}
@@ -22,7 +22,7 @@ export function ModulePlaceholder({ title, description, items }: { title: string
         <div className="mt-16">
           <EmptyState
             title="Belum terhubung ke endpoint bisnis"
-            detail="Halaman ini sengaja placeholder. Tidak ada data dummy, tidak ada aksi mutasi, dan tidak ada endpoint bisnis palsu."
+            detail="Halaman ini masih placeholder. Tidak ada data dummy, tidak ada aksi mutasi, dan tidak ada endpoint bisnis palsu."
           />
         </div>
       </section>

@@ -52,40 +52,38 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
-      <div className="login-bg-glow login-glow-a" />
-      <div className="login-bg-glow login-glow-b" />
       <div className="login-shell">
         <section className="login-hero">
-          <div className="login-kicker">PRIVATE MANAGEMENT WORKSPACE</div>
+          <div className="login-kicker">Myosotis x USA Squad</div>
           <h1 className="login-title">
-            <span>USA SQUAD</span>
-            <span className="login-title-accent">FINANCE DASHBOARD</span>
+            <span>USA Squad</span>
+            <span className="login-title-accent">Finance dashboard</span>
           </h1>
           <div className="login-partner">
-            <span className="login-partner-label">SUPPORTED BY</span>
-            <span className="login-partner-name">MYOSOTIS TECH HUB</span>
+            <span className="login-partner-label">Didukung oleh</span>
+            <span className="login-partner-name">Myosotis Tech Hub</span>
           </div>
-          <p className="login-subtitle">Authorized Management Only</p>
+          <p className="login-subtitle">Workspace internal untuk owner dan management.</p>
           <div className="login-points">
-            <div className="login-point"><span className="dot" /> Executive dashboard & kontrol operasional</div>
-            <div className="login-point"><span className="dot" /> Akses aman dengan session + CSRF (Phase B)</div>
-            <div className="login-point"><span className="dot" /> Dark navy workspace untuk desktop & Android</div>
+            <div className="login-point"><span className="dot" /> Ringkasan eksekutif dan kontrol operasional</div>
+            <div className="login-point"><span className="dot" /> Akses aman dengan session cookie dan CSRF</div>
+            <div className="login-point"><span className="dot" /> Tampilan responsif untuk desktop dan mobile</div>
           </div>
         </section>
 
         <section className="login-card-wrap">
           <form className="login-card" onSubmit={onSubmit}>
             <div className="login-card-header">
-              <p className="eyebrow">Secure Sign In</p>
-              <h2>Masuk ke Workspace</h2>
-              <p className="muted">Gunakan akun Owner / Management yang sudah terdaftar.</p>
+              <p className="eyebrow">Masuk</p>
+              <h2>Masuk ke workspace</h2>
+              <p className="muted">Gunakan akun Owner atau Management yang sudah terdaftar.</p>
             </div>
 
             {authMessage && <div className="notice notice-warn">{authMessage}</div>}
             {error && (
               <div className="notice notice-error" role="alert">
                 <div>{error}</div>
-                {retryAfter !== null && <div className="notice-sub">Retry-After: {retryAfter} detik</div>}
+                {retryAfter !== null && <div className="notice-sub">Coba lagi setelah {retryAfter} detik.</div>}
               </div>
             )}
 

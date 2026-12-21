@@ -1,4 +1,4 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { isKnownRole, roleLabel } from "../../lib/auth/roles";
 
@@ -8,18 +8,18 @@ export function AccessDeniedPage() {
 
   return (
     <div className="center-screen">
-      <section className="panel" style={{ maxWidth: 720, width: "100%" }}>
-        <p className="eyebrow">Akses Ditolak</p>
+      <section className="panel access-denied-card">
+        <p className="eyebrow">Akses ditolak</p>
         <h2>Anda tidak memiliki akses ke halaman ini</h2>
         <p className="muted">
-          Navigasi frontend hanya membantu tampilan. Akses sebenarnya ditentukan oleh backend (RBAC deny-by-default).
+          Akses ditentukan oleh backend (RBAC deny-by-default). Navigasi frontend hanya membantu tampilan.
         </p>
-        <div className="notice notice-warn" style={{ marginTop: 16 }}>
+        <div className="notice notice-warn mt-16">
           Role saat ini: <strong>{known ? roleLabel(user?.role) : "Unknown / tidak dikenali"}</strong>
           {!known ? ". Untuk keamanan, akses ditolak." : "."}
         </div>
-        <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-          <Link className="btn btn-primary" to="/">Kembali ke Dashboard</Link>
+        <div className="form-actions form-actions-start">
+          <Link className="btn btn-primary" to="/">Kembali ke dashboard</Link>
           <button className="btn btn-ghost" onClick={() => void logout()}>Logout</button>
         </div>
       </section>

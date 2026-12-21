@@ -65,7 +65,7 @@ describe("RBAC frontend regression", () => {
     renderApp("/", "management");
     await waitFor(() => expect(screen.getByText("Phase22 Test management")).toBeTruthy());
     expect(document.querySelectorAll("nav a").length).toBe(1);
-    expect(screen.getByText("Mode Management (read-only)")).toBeTruthy();
+    expect(screen.getByText("Mode management (read-only)")).toBeTruthy();
   });
 
   it("unknown role deny-by-default ke access-denied", async () => {
@@ -84,6 +84,6 @@ describe("RBAC frontend regression", () => {
   it("anonymous langsung ke /finance diarahkan ke login", async () => {
     renderApp("/finance", null);
     await waitFor(() => expect(screen.getByTestId("pathname").textContent).toBe("/login"));
-    expect(screen.getByText("Masuk ke Workspace")).toBeTruthy();
+    expect(screen.getByText("Masuk ke workspace")).toBeTruthy();
   });
 });

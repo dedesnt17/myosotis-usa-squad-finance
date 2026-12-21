@@ -1,4 +1,4 @@
-﻿import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { canAccessOwnerWorkspace, isKnownRole, roleLabel } from "../../lib/auth/roles";
@@ -10,13 +10,13 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Executive Dashboard" },
-  { to: "/ai-workspace", label: "AI Workspace", ownerOnly: true },
-  { to: "/finance", label: "Finance Center", ownerOnly: true },
+  { to: "/", label: "Executive dashboard" },
+  { to: "/ai-workspace", label: "AI workspace", ownerOnly: true },
+  { to: "/finance", label: "Finance center", ownerOnly: true },
   { to: "/contracts", label: "Contracts", ownerOnly: true },
-  { to: "/tasks", label: "Task Center", ownerOnly: true },
+  { to: "/tasks", label: "Task center", ownerOnly: true },
   { to: "/reports", label: "Reports", ownerOnly: true },
-  { to: "/activity-logs", label: "Activity Logs", ownerOnly: true },
+  { to: "/activity-logs", label: "Activity logs", ownerOnly: true },
 ];
 
 export function AppShell() {
@@ -54,11 +54,11 @@ export function AppShell() {
           <div className="brand-mark" aria-hidden="true">M</div>
           <div>
             <div className="brand-title">MYOSOTIS</div>
-            <div className="brand-subtitle">× USA SQUAD</div>
+            <div className="brand-subtitle">USA Squad</div>
           </div>
         </div>
 
-        <div className="sidebar-section-label">WORKSPACE</div>
+        <div className="sidebar-section-label">Workspace</div>
         <nav className="nav-list" aria-label="Navigasi utama">
           {items.map((item) => (
             <NavLink
@@ -76,8 +76,8 @@ export function AppShell() {
 
         {!isOwner && (
           <div className="sidebar-note">
-            <strong>Mode Management (read-only)</strong>
-            <p>Hanya Executive Dashboard agregat yang ditampilkan. Backend tetap menegakkan RBAC (deny-by-default).</p>
+            <strong>Mode management (read-only)</strong>
+            <p>Hanya Executive Dashboard agregat yang ditampilkan. Backend tetap menegakkan RBAC.</p>
           </div>
         )}
 
@@ -106,7 +106,7 @@ export function AppShell() {
             <span />
           </button>
           <div>
-            <div className="topbar-kicker">PRIVATE MANAGEMENT WORKSPACE</div>
+            <div className="topbar-kicker">Myosotis x USA Squad</div>
             <h1 className="topbar-title">{active?.label || "Workspace"}</h1>
           </div>
           <div className="topbar-right">

@@ -43,7 +43,7 @@ function KpiCard({ title, subtitle, widget }: { title: string; subtitle: string;
 
 function LoadingBlock({ label }: { label: string }) {
   return (
-    <div className="state-card" style={{ marginTop: 8 }}>
+    <div className="state-card mt-12">
       <div className="spinner" aria-hidden="true" />
       <p>{label}</p>
     </div>
