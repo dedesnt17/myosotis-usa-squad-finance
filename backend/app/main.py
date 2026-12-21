@@ -18,9 +18,18 @@ from app.core.database import check_database_connection
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
+
+def _api_docs_urls(app_env: str) -> dict[str, str | None]:
+    """Disable public API docs in production; keep defaults in dev/test."""
+    if (app_env or "").strip().lower() == "production":
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+
+
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
+    **_api_docs_urls(settings.app_env),
 )
 
 # Explicit CORS allowlist (no wildcard). Safe default for local dev only.
