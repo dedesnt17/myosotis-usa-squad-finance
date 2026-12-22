@@ -47,6 +47,43 @@ export interface ChangePasswordResponse {
   message: string;
 }
 
+export interface ManagedUser {
+  id: string;
+  username: string;
+  display_name: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
+}
+
+export interface UsersListResponse {
+  status: "ok";
+  items: ManagedUser[];
+}
+
+export interface UserResponse {
+  status: "ok";
+  user: ManagedUser;
+}
+
+export interface CreateUserRequest {
+  username: string;
+  display_name: string;
+  password: string;
+  role?: "management";
+}
+
+export interface UpdateUserRequest {
+  display_name?: string;
+  role?: "management";
+}
+
+export interface ResetPasswordRequest {
+  password: string;
+}
+
 export interface ApiErrorShape {
   detail?: string | { msg?: string }[] | Record<string, unknown>;
   message?: string;
