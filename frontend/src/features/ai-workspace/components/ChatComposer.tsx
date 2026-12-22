@@ -1,4 +1,5 @@
-﻿type Props = {
+import { PaperPlaneRight } from "@phosphor-icons/react";
+type Props = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -28,18 +29,12 @@ export function ChatComposer({ value, onChange, disabled, sending, onSend, agent
           aria-label="Pesan chat"
           disabled={disabled}
         />
-        <div className="chat-composer-actions">
-          <span className="muted small chat-composer-hint">
-            {sending ? "Mengirim ke backend..." : "Enter kirim • Shift+Enter baris baru"}
-          </span>
-          <button type="button" className="btn btn-primary btn-small" onClick={onSend} disabled={!canSend}>
-            {sending ? "Mengirim..." : "Kirim"}
-          </button>
-        </div>
+        <button type="button" className="btn btn-primary" onClick={onSend} disabled={!canSend}>
+          <PaperPlaneRight size={16} weight="fill" aria-hidden="true" />
+          {sending ? "Mengirim..." : "Kirim"}
+        </button>
       </div>
-      <p className="chat-composer-foot muted small">
-        Pesan dikirim lewat backend (Owner-only, CSRF + session). AI tidak melakukan aksi finance otomatis.
-      </p>
+      <p className="chat-composer-foot muted small">Enter kirim, Shift+Enter baris baru. AI tidak menjalankan aksi finance.</p>
     </div>
   );
 }

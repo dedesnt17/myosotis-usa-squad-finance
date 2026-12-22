@@ -1,3 +1,4 @@
+import { FloppyDisk, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import {
   newIdempotencyKey,
@@ -155,7 +156,7 @@ export function TransactionFormModal({ accounts, initial, busy, error, onClose, 
             <p className="panel-label">Finance workflow</p>
             <h3>{mode === "create" ? "Buat draft transaksi" : `Edit draft ${initial?.reference_no || ""}`}</h3>
           </div>
-          <button className="btn btn-ghost btn-small" onClick={onClose} disabled={busy}>Tutup</button>
+          <button className="btn btn-ghost btn-small" onClick={onClose} disabled={busy}><X size={15} aria-hidden="true" />Tutup</button>
         </div>
 
         <p className="muted small">Draft disimpan lebih dulu. Approval dan posting adalah langkah terpisah setelah draft disubmit.</p>
@@ -236,6 +237,7 @@ export function TransactionFormModal({ accounts, initial, busy, error, onClose, 
         <div className="form-actions">
           <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Batal</button>
           <button className="btn btn-primary" onClick={() => void handleSubmit()} disabled={busy}>
+            <FloppyDisk size={16} aria-hidden="true" />
             {busy ? "Menyimpan..." : mode === "create" ? "Simpan Draft" : "Simpan Perubahan"}
           </button>
         </div>

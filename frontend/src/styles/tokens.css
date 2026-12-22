@@ -1,0 +1,33 @@
+/* Design tokens — sumber: docs/DESIGN.md */
+:root {
+  --color-brand-red: #bd1a2d;
+  --color-brand-red-hover: #a91527;
+  --color-brand-red-soft: #fcedef;
+  --color-brand-blue: #174a7e;
+  --color-brand-blue-hover: #123b65;
+  --color-brand-blue-soft: #eaf1f8;
+  --color-brand-black: #101114;
+  --color-brand-black-soft: #24262b;
+
+  --color-background: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8f9fb;
+
+  --color-text: #17191d;
+  /* Sedikit lebih gelap dari DESIGN.md agar lolos kontras WCAG AA untuk teks kecil. */
+  --color-text-secondary: #62666e;
+  --color-text-muted: #6f737b;
+  --color-border: #e8e9ed;
+
+  --color-success: #27845b;
+  --color-success-soft: #e9f5ef;
+  --color-warning: #c18a22;
+  --color-warning-text: #805a10;
+  --color-warning-soft: #fbf3e2;
+  --color-danger: #bd1a2d;
+
+  --radius-card: 18px;
+  --radius-control: 11px;
+  --gap: 14px;
+  --sidebar-width: 72px;
+}

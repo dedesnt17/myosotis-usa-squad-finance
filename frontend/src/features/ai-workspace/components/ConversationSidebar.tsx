@@ -1,4 +1,6 @@
-﻿import type { AIConversation } from "../../../lib/api/ai";
+import { ChatsCircle, Plus } from "@phosphor-icons/react";
+import { EmptyState } from "../../../components/feedback/States";
+import type { AIConversation } from "../../../lib/api/ai";
 import type { AgentKey } from "./types";
 import { getAgent, formatTimeLabel, isAgentKey } from "./types";
 
@@ -11,36 +13,21 @@ type Props = {
   onNewChat: () => void;
 };
 
-export function ConversationSidebar({ conversations, activeId, activeAgent, loading, onSelect, onNewChat }: Props) {
-  const activeAgentProfile = getAgent(activeAgent);
+export function ConversationSidebar({ conversations, activeId, loading, onSelect, onNewChat }: Props) {
   return (
     <aside className="ai-sidebar" aria-label="Daftar percakapan">
       <div className="ai-sidebar-head">
-        <div>
-          <p className="eyebrow">AI Workspace</p>
-          <h2 className="ai-sidebar-title">Percakapan</h2>
-        </div>
+        <h2 className="ai-sidebar-title">Percakapan</h2>
         <button type="button" className="btn btn-primary btn-small" onClick={onNewChat}>
-          + New Chat
+          <Plus size={15} aria-hidden="true" />New Chat
         </button>
-      </div>
-
-      <div className="ai-sidebar-agent-note">
-        <span className={`agent-dot agent-dot-${activeAgentProfile.tone}`} aria-hidden="true" />
-        <span>Agent aktif: <strong>{activeAgentProfile.name}</strong></span>
       </div>
 
       <div className="ai-conversation-list">
         {loading ? (
-          <div className="ai-empty-sidebar">
-            <p className="ai-empty-sidebar-title">Memuat percakapan...</p>
-            <p className="muted small">Mengambil riwayat dari backend.</p>
-          </div>
+          <EmptyState icon={ChatsCircle} title="Memuat percakapan..." detail="Mengambil riwayat." />
         ) : conversations.length === 0 ? (
-          <div className="ai-empty-sidebar">
-            <p className="ai-empty-sidebar-title">Belum ada percakapan</p>
-            <p className="muted small">Mulai chat baru. Percakapan akan tersimpan setelah dibuat.</p>
-          </div>
+          <EmptyState icon={ChatsCircle} title="Belum ada percakapan" detail="Mulai chat baru, riwayatnya tersimpan otomatis." />
         ) : (
           conversations.map((conv) => {
             const agent = getAgent(isAgentKey(conv.agent_key) ? conv.agent_key : "ran");
@@ -53,20 +40,17 @@ export function ConversationSidebar({ conversations, activeId, activeAgent, load
                 onClick={() => onSelect(conv.id)}
               >
                 <div className="ai-conversation-item-top">
-                  <span className={`agent-badge agent-badge-${agent.tone}`}>{agent.name}</span>
+                  <span className={`agent-badge tone-${agent.tone}`}>{agent.name}</span>
                   <span className="ai-conversation-time">{formatTimeLabel(conv.updated_at)}</span>
                 </div>
                 <div className="ai-conversation-title">{conv.title || "Percakapan baru"}</div>
-                <div className="ai-conversation-preview">Riwayat tersimpan • {conv.status}</div>
+                <div className="ai-conversation-preview">{conv.status}</div>
               </button>
             );
           })
         )}
       </div>
 
-      <div className="ai-sidebar-foot">
-        <p className="muted small">Riwayat disimpan per user & agent (backend). Owner-only.</p>
-      </div>
     </aside>
   );
 }

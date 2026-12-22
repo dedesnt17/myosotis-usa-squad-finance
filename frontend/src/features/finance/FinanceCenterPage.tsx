@@ -1,4 +1,8 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowClockwise, ArrowsLeftRight, Bank, BookOpen, Check, CheckCircle, Coins, Eye, HandCoins, MagnifyingGlass, Money, PaperPlaneTilt, PencilSimple, Plus, Prohibit, Receipt, SquaresFour, TreeStructure, ArrowCounterClockwise, UploadSimple, Wallet, WarningCircle, X } from "@phosphor-icons/react";
+import { LineAreaChart, ChartCard, DonutChart, CHART_BLACK, CHART_BLUE, CHART_RED } from "../../components/charts/Charts";
+import { MetricCard } from "../../components/ui/MetricCard";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { EmptyState, ErrorState } from "../../components/feedback/States";
 import { ApiError, NetworkError } from "../../lib/api/client";
@@ -41,12 +45,12 @@ import {
 
 type TabKey = "overview" | "transactions" | "approvals" | "coa" | "journals";
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "overview", label: "Overview" },
-  { key: "transactions", label: "Transactions" },
-  { key: "approvals", label: "Approvals" },
-  { key: "coa", label: "Chart of Accounts" },
-  { key: "journals", label: "Journals" },
+const TABS: { key: TabKey; label: string; icon: typeof Wallet }[] = [
+  { key: "overview", label: "Overview", icon: SquaresFour },
+  { key: "transactions", label: "Transactions", icon: ArrowsLeftRight },
+  { key: "approvals", label: "Approvals", icon: CheckCircle },
+  { key: "coa", label: "Chart of Accounts", icon: TreeStructure },
+  { key: "journals", label: "Journals", icon: BookOpen },
 ];
 
 function errMsg(err: unknown): string {
@@ -70,15 +74,6 @@ function LoadingBlock({ label }: { label: string }) {
       <p>{label}</p>
     </div>
   );
-}
-
-function StatusPill({ status }: { status: string }) {
-  const tone =
-    status === "posted" ? "pill-ok" :
-    status === "approved" ? "pill-info" :
-    status === "pending_approval" ? "pill-warn" :
-    status === "rejected" || status === "cancelled" ? "pill-danger" : "pill-muted";
-  return <span className={`status-pill ${tone}`}>{txStatusLabel(status as any)}</span>;
 }
 
 function fmtDate(v: string | null | undefined): string {
@@ -117,16 +112,16 @@ function JournalCard({ journal, accountLabel }: { journal: JournalEntry; account
         </span>
       </div>
       <p className="muted small" style={{ margin: "6px 0 8px" }}>{journal.description}</p>
-      <div className="table-wrap">
+      <div className="table-wrap table-cards">
         <table className="data-table">
           <thead><tr><th>Akun</th><th className="num">Debit</th><th className="num">Credit</th><th>Memo</th></tr></thead>
           <tbody>
             {journal.lines.map((line) => (
               <tr key={line.id}>
-                <td>{accountLabel(line.account_id)}</td>
-                <td className="num">{Number(line.debit_amount) > 0 ? formatIDR(line.debit_amount) : "-"}</td>
-                <td className="num">{Number(line.credit_amount) > 0 ? formatIDR(line.credit_amount) : "-"}</td>
-                <td className="muted small">{line.memo || "-"}</td>
+                <td data-label="Akun">{accountLabel(line.account_id)}</td>
+                <td data-label="Debit" className="num">{Number(line.debit_amount) > 0 ? formatIDR(line.debit_amount) : "-"}</td>
+                <td data-label="Credit" className="num">{Number(line.credit_amount) > 0 ? formatIDR(line.credit_amount) : "-"}</td>
+                <td data-label="Memo" className="muted small">{line.memo || "-"}</td>
               </tr>
             ))}
           </tbody>
@@ -206,6 +201,13 @@ export function FinanceCenterPage() {
   const [confirmAction, setConfirmAction] = useState<{ kind: ConfirmKind; tx: FinancialTransaction } | null>(null);
   const [actionNote, setActionNote] = useState("");
   const busyRef = useRef(false);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  const visibleTransactions = transactions.filter((t) =>
+    (!statusFilter || t.status === statusFilter) &&
+    `${t.reference_no} ${t.description}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
 
   const accountNameById = useMemo(() => {
     const m = new Map<string, string>();
@@ -477,34 +479,24 @@ export function FinanceCenterPage() {
 
   return (
     <div className="page-stack">
-      <section className="page-intro panel">
+      <header className="page-heading">
         <div>
-          <p className="eyebrow">Finance</p>
           <h2>Finance Center</h2>
-          <p className="muted">Data keuangan dari backend (posted ledger / workflow Phase D). Tidak ada data dummy atau historis.</p>
+          <p>Transaksi, persetujuan, akun, dan jurnal. Saldo hanya berasal dari jurnal posted.</p>
         </div>
-        <div className="intro-meta">
-          <div className="meta-box">
-            <span className="meta-label">Akses</span>
-            <strong>Owner (finance permissions)</strong>
-          </div>
-          <div className="meta-box">
-            <span className="meta-label">Sumber kebenaran</span>
-            <strong>Posted journals (backend)</strong>
-          </div>
-        </div>
-      </section>
+      </header>
 
       <div className="tab-bar" role="tablist" aria-label="Finance tabs">
         {TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={`tab-btn ${tab === t.key ? "active" : ""}`} onClick={() => setTab(t.key)}>
+            <t.icon size={16} aria-hidden="true" />
             {t.label}
           </button>
         ))}
       </div>
 
       {actionMsg && (
-        <div className={`notice ${actionMsg.tone === "ok" ? "notice-info" : "notice-error"}`}>{actionMsg.text}</div>
+        <div className={`notice ${actionMsg.tone === "ok" ? "notice-info" : "notice-error"}`}>{actionMsg.tone === "ok" ? <CheckCircle size={18} aria-hidden="true" /> : <WarningCircle size={18} aria-hidden="true" />}{actionMsg.text}</div>
       )}
 
       {tab === "overview" && (
@@ -512,14 +504,29 @@ export function FinanceCenterPage() {
           {errors.overview && <ErrorState title="Gagal memuat overview" detail={errors.overview} onRetry={loadOverview} />}
           {loading.overview ? <LoadingBlock label="Memuat ringkasan finance..." /> : summary ? (
             <>
-              <section className="kpi-grid">
-                <div className="panel kpi-card"><p className="panel-label">Cash on Hand</p><h3 className="kpi-value">{formatIDR(summary.cash_on_hand)}</h3><p className="muted small">Posted ledger (cash accounts).</p></div>
-                <div className="panel kpi-card"><p className="panel-label">Bank Balance</p><h3 className="kpi-value">{formatIDR(summary.bank_balance)}</h3><p className="muted small">Posted ledger (bank accounts).</p></div>
-                <div className="panel kpi-card"><p className="panel-label">Cash & Cash Equivalents</p><h3 className="kpi-value">{formatIDR(summary.total_cash_and_cash_equivalents)}</h3><p className="muted small">Kas + bank.</p></div>
-                <div className="panel kpi-card"><p className="panel-label">Accounts Receivable</p><h3 className="kpi-value">{formatIDR(summary.accounts_receivable)}</h3><p className="muted small">Piutang (posted).</p></div>
-                <div className="panel kpi-card"><p className="panel-label">Accounts Payable</p><h3 className="kpi-value">{formatIDR(summary.accounts_payable)}</h3><p className="muted small">Kewajiban (posted).</p></div>
-                <div className="panel kpi-card"><p className="panel-label">Net Cashflow</p><h3 className="kpi-value">{formatIDR(summary.net_cashflow)}</h3><p className="muted small">Income {formatIDR(summary.total_income)} − Expense {formatIDR(summary.total_expense)}.</p></div>
+              <section className="kpi-grid kpi-grid-3">
+                <MetricCard highlight icon={Wallet} label="Cash & Cash Equivalents" note="Kas + bank" value={formatIDR(summary.total_cash_and_cash_equivalents)} />
+                <MetricCard icon={Money} label="Cash on Hand" note="Akun kas" value={formatIDR(summary.cash_on_hand)} />
+                <MetricCard icon={Bank} label="Bank Balance" note="Akun bank" value={formatIDR(summary.bank_balance)} />
+                <MetricCard icon={HandCoins} tone="blue" label="Accounts Receivable" note="Piutang" value={formatIDR(summary.accounts_receivable)} />
+                <MetricCard icon={Receipt} tone="red" label="Accounts Payable" note="Kewajiban" value={formatIDR(summary.accounts_payable)} />
+                <MetricCard icon={Coins} label="Net Cashflow" note="Pemasukan dikurangi pengeluaran" value={formatIDR(summary.net_cashflow)} />
               </section>
+              <div className="chart-grid">
+                <ChartCard span={8} title="Saldo per akun" description="Akun bersaldo, 8 terbesar">
+                  <LineAreaChart label="Grafik saldo per akun" data={balances
+                    .filter((b) => Number(b.balance) !== 0)
+                    .sort((a, b) => Math.abs(Number(b.balance)) - Math.abs(Number(a.balance)))
+                    .slice(0, 8)
+                    .map((b) => ({ name: `${b.code} ${b.name}`, value: Number(b.balance), color: b.account_type === "expense" || b.account_type === "liability" ? CHART_RED : b.account_type === "equity" ? CHART_BLACK : CHART_BLUE }))} />
+                </ChartCard>
+                <ChartCard span={4} title="Pemasukan vs pengeluaran" description="Porsi dari total posted">
+                  <DonutChart label="Grafik pemasukan dan pengeluaran" data={[
+                    { name: "Pemasukan", value: Number(summary.total_income), color: CHART_BLUE },
+                    { name: "Pengeluaran", value: Number(summary.total_expense), color: CHART_RED },
+                  ]} />
+                </ChartCard>
+              </div>
               <div className="panel">
                 <div className="panel-head">
                   <div><p className="panel-label">Account Balances</p><h3>Saldo per akun (posted)</h3></div>
@@ -528,17 +535,17 @@ export function FinanceCenterPage() {
                 {balances.length === 0 ? (
                   <EmptyState title="Belum ada akun / saldo" detail="Chart of Accounts dan saldo akan muncul setelah akun dibuat dan transaksi diposting." />
                 ) : (
-                  <div className="table-wrap">
+                  <div className="table-wrap table-cards">
                     <table className="data-table">
                       <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Subtype</th><th className="num">Balance</th></tr></thead>
                       <tbody>
                         {balances.map((b) => (
                           <tr key={b.account_id}>
-                            <td>{b.code}</td>
-                            <td>{b.name}</td>
-                            <td>{b.account_type}</td>
-                            <td>{b.account_subtype || "-"}</td>
-                            <td className="num">{formatIDR(b.balance)}</td>
+                            <td data-label="Code">{b.code}</td>
+                            <td data-label="Name">{b.name}</td>
+                            <td data-label="Type">{b.account_type}</td>
+                            <td data-label="Subtype">{b.account_subtype || "-"}</td>
+                            <td data-label="Balance" className="num">{formatIDR(b.balance)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -556,43 +563,55 @@ export function FinanceCenterPage() {
           <div className="panel-head">
             <div><p className="panel-label">Transactions</p><h3>Daftar transaksi</h3></div>
             <div className="row-actions">
-              <button className="btn btn-secondary btn-small" onClick={() => void loadTransactions()} disabled={loading.transactions}>Refresh</button>
-              <button className="btn btn-primary btn-small" onClick={() => void openCreateForm()} disabled={actionBusy}>Buat Draft</button>
+              <button className="btn btn-secondary btn-small" onClick={() => void loadTransactions()} disabled={loading.transactions}><ArrowClockwise size={15} aria-hidden="true" />Refresh</button>
+              <button className="btn btn-primary btn-small" onClick={() => void openCreateForm()} disabled={actionBusy}><Plus size={15} aria-hidden="true" />Buat Draft</button>
             </div>
+          </div>
+          <div className="toolbar">
+            <label className="input-icon">
+              <MagnifyingGlass size={18} aria-hidden="true" />
+              <input type="search" aria-label="Cari transaksi" placeholder="Cari referensi atau keterangan" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <select className="control" aria-label="Filter status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Semua status</option>
+              {(["draft", "pending_approval", "approved", "posted", "rejected", "cancelled"] as const).map((v) => <option key={v} value={v}>{txStatusLabel(v)}</option>)}
+            </select>
           </div>
           {errors.transactions && <ErrorState title="Gagal memuat transaksi" detail={errors.transactions} onRetry={loadTransactions} />}
           {loading.transactions ? <LoadingBlock label="Memuat transaksi..." /> : transactions.length === 0 && !errors.transactions ? (
             <EmptyState title="Belum ada transaksi" detail="Transaksi akan muncul setelah dibuat melalui workflow backend." />
+          ) : transactions.length > 0 && visibleTransactions.length === 0 ? (
+            <EmptyState icon={MagnifyingGlass} title="Tidak ada yang cocok" detail="Ubah kata kunci atau filter status." />
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-cards">
               <table className="data-table">
                 <thead><tr><th>Ref</th><th>Date</th><th>Type</th><th>Description</th><th className="num">Amount</th><th>Status</th><th></th></tr></thead>
                 <tbody>
-                  {transactions.map((t) => (
+                  {visibleTransactions.map((t) => (
                     <tr key={t.id}>
-                      <td className="mono">{t.reference_no}</td>
-                      <td>{fmtDateOnly(t.transaction_date)}</td>
-                      <td>{txTypeLabel(t.transaction_type)}</td>
-                      <td className="truncate-cell" title={t.description}>{t.description}</td>
-                      <td className="num">{formatIDR(t.amount)}</td>
-                      <td><StatusPill status={t.status} /></td>
+                      <td data-label="Ref" className="mono">{t.reference_no}</td>
+                      <td data-label="Date">{fmtDateOnly(t.transaction_date)}</td>
+                      <td data-label="Type">{txTypeLabel(t.transaction_type)}</td>
+                      <td data-label="Description" className="truncate-cell" title={t.description}>{t.description}</td>
+                      <td data-label="Amount" className="num">{formatIDR(t.amount)}</td>
+                      <td data-label="Status"><StatusBadge status={t.status} /></td>
                       <td>
                         <div className="row-actions">
-                          <button className="btn btn-ghost btn-small" onClick={() => void openTxDetail(t)}>Detail</button>
+                          <button className="btn btn-ghost btn-small" onClick={() => void openTxDetail(t)}><Eye size={15} aria-hidden="true" />Detail</button>
                           {t.status === "draft" && (
                             <>
-                              <button className="btn btn-secondary btn-small" onClick={() => openEditForm(t)} disabled={actionBusy}>Edit</button>
-                              <button className="btn btn-primary btn-small" onClick={() => onSubmit(t)} disabled={actionBusy}>Submit</button>
+                              <button className="btn btn-secondary btn-small" onClick={() => openEditForm(t)} disabled={actionBusy}><PencilSimple size={15} aria-hidden="true" />Edit</button>
+                              <button className="btn btn-primary btn-small" onClick={() => onSubmit(t)} disabled={actionBusy}><PaperPlaneTilt size={15} aria-hidden="true" />Submit</button>
                             </>
                           )}
                           {(t.status === "draft" || t.status === "pending_approval" || t.status === "approved") && (
-                            <button className="btn btn-ghost btn-small" onClick={() => onCancel(t)} disabled={actionBusy}>Cancel</button>
+                            <button className="btn btn-ghost btn-small" onClick={() => onCancel(t)} disabled={actionBusy}><Prohibit size={15} aria-hidden="true" />Cancel</button>
                           )}
                           {t.status === "approved" && (
-                            <button className="btn btn-primary btn-small" onClick={() => onPost(t)} disabled={actionBusy}>Post</button>
+                            <button className="btn btn-primary btn-small" onClick={() => onPost(t)} disabled={actionBusy}><UploadSimple size={15} aria-hidden="true" />Post</button>
                           )}
                           {t.status === "posted" && (
-                            <button className="btn btn-danger btn-small" onClick={() => onReverse(t)} disabled={actionBusy}>Reverse</button>
+                            <button className="btn btn-danger btn-small" onClick={() => onReverse(t)} disabled={actionBusy}><ArrowCounterClockwise size={15} aria-hidden="true" />Reverse</button>
                           )}
                         </div>
                       </td>
@@ -609,29 +628,29 @@ export function FinanceCenterPage() {
         <section className="panel">
           <div className="panel-head">
             <div><p className="panel-label">Approvals</p><h3>Transaksi menunggu persetujuan</h3></div>
-            <button className="btn btn-secondary btn-small" onClick={() => void loadApprovals()} disabled={loading.approvals}>Refresh</button>
+            <button className="btn btn-secondary btn-small" onClick={() => void loadApprovals()} disabled={loading.approvals}><ArrowClockwise size={15} aria-hidden="true" />Refresh</button>
           </div>
           {errors.approvals && <ErrorState title="Gagal memuat approvals" detail={errors.approvals} onRetry={loadApprovals} />}
           {loading.approvals ? <LoadingBlock label="Memuat pending approvals..." /> : pending.length === 0 && !errors.approvals ? (
             <EmptyState title="Tidak ada pending approval" detail="Transaksi yang disubmit akan muncul di sini untuk diputuskan Owner." />
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-cards">
               <table className="data-table">
                 <thead><tr><th>Ref</th><th>Type</th><th>Description</th><th>Source</th><th>Destination</th><th className="num">Amount</th><th>Aksi</th></tr></thead>
                 <tbody>
                   {pending.map((t) => (
                     <tr key={t.id}>
-                      <td className="mono">{t.reference_no}</td>
-                      <td>{txTypeLabel(t.transaction_type)}</td>
-                      <td className="truncate-cell" title={t.description}>{t.description}</td>
-                      <td className="truncate-cell" title={accountLabel(t.source_account_id)}>{accountLabel(t.source_account_id)}</td>
-                      <td className="truncate-cell" title={accountLabel(t.destination_account_id)}>{accountLabel(t.destination_account_id)}</td>
-                      <td className="num">{formatIDR(t.amount)}</td>
-                      <td>
+                      <td data-label="Ref" className="mono">{t.reference_no}</td>
+                      <td data-label="Type">{txTypeLabel(t.transaction_type)}</td>
+                      <td data-label="Description" className="truncate-cell" title={t.description}>{t.description}</td>
+                      <td data-label="Source" className="truncate-cell" title={accountLabel(t.source_account_id)}>{accountLabel(t.source_account_id)}</td>
+                      <td data-label="Destination" className="truncate-cell" title={accountLabel(t.destination_account_id)}>{accountLabel(t.destination_account_id)}</td>
+                      <td data-label="Amount" className="num">{formatIDR(t.amount)}</td>
+                      <td data-label="Aksi">
                         <div className="row-actions">
-                          <button className="btn btn-ghost btn-small" onClick={() => void openTxDetail(t)}>Detail</button>
-                          <button className="btn btn-primary btn-small" onClick={() => onApprove(t)} disabled={actionBusy}>Approve</button>
-                          <button className="btn btn-danger btn-small" onClick={() => onReject(t)} disabled={actionBusy}>Reject</button>
+                          <button className="btn btn-ghost btn-small" onClick={() => void openTxDetail(t)}><Eye size={15} aria-hidden="true" />Detail</button>
+                          <button className="btn btn-primary btn-small" onClick={() => onApprove(t)} disabled={actionBusy}><Check size={15} aria-hidden="true" />Approve</button>
+                          <button className="btn btn-danger btn-small" onClick={() => onReject(t)} disabled={actionBusy}><X size={15} aria-hidden="true" />Reject</button>
                         </div>
                       </td>
                     </tr>
@@ -649,14 +668,14 @@ export function FinanceCenterPage() {
           <div className="panel-head">
             <div><p className="panel-label">Chart of Accounts</p><h3>Daftar akun</h3></div>
             <div className="row-actions">
-              <button className="btn btn-secondary btn-small" onClick={() => void loadCOA()} disabled={loading.coa}>Refresh</button>
+              <button className="btn btn-secondary btn-small" onClick={() => void loadCOA()} disabled={loading.coa}><ArrowClockwise size={15} aria-hidden="true" />Refresh</button>
               {isOwner && (
                 <button
                   className="btn btn-primary btn-small"
                   onClick={() => { setAccountSaveError(null); setShowAccountForm(true); }}
                   disabled={loading.coa || accountSaveBusy}
                 >
-                  Tambah Akun
+                  <Plus size={15} aria-hidden="true" />Tambah Akun
                 </button>
               )}
             </div>
@@ -665,19 +684,19 @@ export function FinanceCenterPage() {
           {loading.coa ? <LoadingBlock label="Memuat chart of accounts..." /> : accounts.length === 0 && !errors.coa ? (
             <EmptyState title="Belum ada akun" detail="Chart of Accounts belum tersedia. Akun akan muncul setelah dibuat (tanpa seed data operasional)." />
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-cards">
               <table className="data-table">
                 <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Subtype</th><th>Normal</th><th>Postable</th><th>Active</th></tr></thead>
                 <tbody>
                   {accounts.map((a) => (
                     <tr key={a.id}>
-                      <td className="mono">{a.code}</td>
-                      <td>{a.name}</td>
-                      <td>{a.account_type}</td>
-                      <td>{a.account_subtype || "-"}</td>
-                      <td>{a.normal_balance}</td>
-                      <td>{a.is_postable ? "Yes" : "No"}</td>
-                      <td>{a.is_active ? "Active" : "Inactive"}</td>
+                      <td data-label="Code" className="mono">{a.code}</td>
+                      <td data-label="Name">{a.name}</td>
+                      <td data-label="Type">{a.account_type}</td>
+                      <td data-label="Subtype">{a.account_subtype || "-"}</td>
+                      <td data-label="Normal">{a.normal_balance}</td>
+                      <td data-label="Postable">{a.is_postable ? "Yes" : "No"}</td>
+                      <td data-label="Active">{a.is_active ? "Active" : "Inactive"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -691,13 +710,13 @@ export function FinanceCenterPage() {
         <section className="panel">
           <div className="panel-head">
             <div><p className="panel-label">Journals</p><h3>Jurnal posted (immutable)</h3></div>
-            <button className="btn btn-secondary btn-small" onClick={() => void loadJournals()} disabled={loading.journals}>Refresh</button>
+            <button className="btn btn-secondary btn-small" onClick={() => void loadJournals()} disabled={loading.journals}><ArrowClockwise size={15} aria-hidden="true" />Refresh</button>
           </div>
           {errors.journals && <ErrorState title="Gagal memuat jurnal" detail={errors.journals} onRetry={loadJournals} />}
           {loading.journals ? <LoadingBlock label="Memuat jurnal..." /> : journals.length === 0 && !errors.journals ? (
             <EmptyState title="Belum ada jurnal" detail="Jurnal hanya dibuat saat transaksi diposting. Draft/pending/approved tidak menghasilkan jurnal." />
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-cards">
               <table className="data-table">
                 <thead><tr><th>Entry No</th><th>Date</th><th>Source</th><th>Description</th><th className="num">Lines</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
                 <tbody>
@@ -706,13 +725,13 @@ export function FinanceCenterPage() {
                     const credit = j.lines.reduce((s, l) => s + Number(l.credit_amount || 0), 0);
                     return (
                       <tr key={j.id}>
-                        <td className="mono">{j.entry_no}</td>
-                        <td>{fmtDateOnly(j.entry_date)}</td>
-                        <td>{j.source_type}</td>
-                        <td className="truncate-cell" title={j.description || ""}>{j.description || "-"}</td>
-                        <td className="num">{j.lines.length}</td>
-                        <td className="num">{formatIDR(debit)}</td>
-                        <td className="num">{formatIDR(credit)}</td>
+                        <td data-label="Entry No" className="mono">{j.entry_no}</td>
+                        <td data-label="Date">{fmtDateOnly(j.entry_date)}</td>
+                        <td data-label="Source">{j.source_type}</td>
+                        <td data-label="Description" className="truncate-cell" title={j.description || ""}>{j.description || "-"}</td>
+                        <td data-label="Lines" className="num">{j.lines.length}</td>
+                        <td data-label="Debit" className="num">{formatIDR(debit)}</td>
+                        <td data-label="Credit" className="num">{formatIDR(credit)}</td>
                       </tr>
                     );
                   })}
@@ -731,7 +750,7 @@ export function FinanceCenterPage() {
                 <p className="panel-label">Transaction Detail</p>
                 <h3>{selectedTx.reference_no}</h3>
               </div>
-              <button className="btn btn-ghost btn-small" onClick={() => setSelectedTx(null)}>Tutup</button>
+              <button className="btn btn-ghost btn-small" onClick={() => setSelectedTx(null)}><X size={15} aria-hidden="true" />Tutup</button>
             </div>
             {detailLoading ? (
               <LoadingBlock label="Memuat detail transaksi..." />
@@ -742,7 +761,7 @@ export function FinanceCenterPage() {
                 <div className="detail-grid">
                   <DetailRow label="Reference" value={<span className="mono">{selectedTx.reference_no}</span>} />
                   <DetailRow label="Type" value={txTypeLabel(selectedTx.transaction_type)} />
-                  <DetailRow label="Status" value={<StatusPill status={selectedTx.status} />} />
+                  <DetailRow label="Status" value={<StatusBadge status={selectedTx.status} />} />
                   <DetailRow label="Amount" value={formatIDR(selectedTx.amount)} />
                   <DetailRow label="Description" value={selectedTx.description} />
                   <DetailRow label="Source account" value={accountLabel(selectedTx.source_account_id)} />
@@ -760,23 +779,23 @@ export function FinanceCenterPage() {
                   <div className="row-actions mt-16">
                     {selectedTx.status === "pending_approval" && (
                       <>
-                        <button className="btn btn-primary" onClick={() => onApprove(selectedTx)} disabled={actionBusy}>Approve</button>
-                        <button className="btn btn-danger" onClick={() => onReject(selectedTx)} disabled={actionBusy}>Reject</button>
+                        <button className="btn btn-primary" onClick={() => onApprove(selectedTx)} disabled={actionBusy}><Check size={15} aria-hidden="true" />Approve</button>
+                        <button className="btn btn-danger" onClick={() => onReject(selectedTx)} disabled={actionBusy}><X size={15} aria-hidden="true" />Reject</button>
                       </>
                     )}
                     {(selectedTx.status === "draft" || selectedTx.status === "pending_approval" || selectedTx.status === "approved") && (
-                      <button className="btn btn-ghost" onClick={() => onCancel(selectedTx)} disabled={actionBusy}>Cancel</button>
+                      <button className="btn btn-ghost" onClick={() => onCancel(selectedTx)} disabled={actionBusy}><Prohibit size={15} aria-hidden="true" />Cancel</button>
                     )}
                   </div>
                 )}
                 {selectedTx.status === "approved" && (
                   <div className="row-actions mt-16">
-                    <button className="btn btn-primary" onClick={() => onPost(selectedTx)} disabled={actionBusy}>Post</button>
+                    <button className="btn btn-primary" onClick={() => onPost(selectedTx)} disabled={actionBusy}><UploadSimple size={15} aria-hidden="true" />Post</button>
                   </div>
                 )}
                 {selectedTx.status === "posted" && (
                   <div className="row-actions mt-16">
-                    <button className="btn btn-danger" onClick={() => onReverse(selectedTx)} disabled={actionBusy}>Reverse</button>
+                    <button className="btn btn-danger" onClick={() => onReverse(selectedTx)} disabled={actionBusy}><ArrowCounterClockwise size={15} aria-hidden="true" />Reverse</button>
                   </div>
                 )}
                 <p className="subsection-title">Jurnal</p>

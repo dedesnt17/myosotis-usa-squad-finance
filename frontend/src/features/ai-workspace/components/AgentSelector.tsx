@@ -1,4 +1,5 @@
-﻿import { AGENTS, type AgentKey } from "./types";
+import { AgentIcon } from "./AgentIcon";
+import { AGENTS, type AgentKey } from "./types";
 
 type Props = {
   value: AgentKey;
@@ -22,8 +23,11 @@ export function AgentSelector({ value, onChange, disabled }: Props) {
             disabled={disabled}
             title={agent.description}
           >
-            <span className="agent-chip-name">{agent.name}</span>
-            <span className="agent-chip-role">{agent.role}</span>
+            <AgentIcon agent={agent.key} />
+            <span>
+              <span className="agent-chip-name">{agent.name}</span>
+              <span className="agent-chip-role">{agent.role}</span>
+            </span>
           </button>
         );
       })}

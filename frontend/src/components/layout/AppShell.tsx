@@ -1,22 +1,19 @@
-﻿import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
+import { ChartBar, CheckSquare, ClockCounterClockwise, FileText, List, Robot, SignOut, SquaresFour, Wallet, X, type Icon } from "@phosphor-icons/react";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { canAccessOwnerWorkspace, isKnownRole, roleLabel } from "../../lib/auth/roles";
 
-type NavItem = {
-  to: string;
-  label: string;
-  ownerOnly?: boolean;
-};
+type NavItem = { to: string; label: string; icon: Icon; ownerOnly?: boolean };
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Executive dashboard" },
-  { to: "/ai-workspace", label: "AI workspace", ownerOnly: true },
-  { to: "/finance", label: "Finance center", ownerOnly: true },
-  { to: "/contracts", label: "Contracts", ownerOnly: true },
-  { to: "/tasks", label: "Task center", ownerOnly: true },
-  { to: "/reports", label: "Reports", ownerOnly: true },
-  { to: "/activity-logs", label: "Activity logs", ownerOnly: true },
+  { to: "/", label: "Executive dashboard", icon: SquaresFour },
+  { to: "/ai-workspace", label: "AI workspace", icon: Robot, ownerOnly: true },
+  { to: "/finance", label: "Finance center", icon: Wallet, ownerOnly: true },
+  { to: "/contracts", label: "Contracts", icon: FileText, ownerOnly: true },
+  { to: "/tasks", label: "Task center", icon: CheckSquare, ownerOnly: true },
+  { to: "/reports", label: "Reports", icon: ChartBar, ownerOnly: true },
+  { to: "/activity-logs", label: "Activity logs", icon: ClockCounterClockwise, ownerOnly: true },
 ];
 
 export function AppShell() {
@@ -32,17 +29,16 @@ export function AppShell() {
 
   const items = useMemo(() => NAV_ITEMS.filter((i) => (i.ownerOnly ? isOwner : true)), [isOwner]);
   const active = items.find((i) => (i.to === "/" ? location.pathname === "/" : location.pathname.startsWith(i.to)));
-  const today = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(new Date()), []);
+  const today = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "full" }).format(new Date()), []);
 
   const handleLogout = async () => {
     setLogoutError(null);
     setLoggingOut(true);
     try {
       await logout();
-    } catch (e) {
-      setLogoutError("Gagal logout. Coba lagi.");
+    } catch {
       // keep error generic; no sensitive backend detail
-      void e;
+      setLogoutError("Gagal logout.");
     } finally {
       setLoggingOut(false);
     }
@@ -52,16 +48,13 @@ export function AppShell() {
     <div className="app-shell">
       <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <img src="/myosotis-logo.jpg" alt="" className="brand-logo" />
-          </div>
-          <div>
-            <div className="brand-title">MYOSOTIS</div>
-            <div className="brand-subtitle">USA Squad finance workspace</div>
-          </div>
+          <img src="/myosotis-logo.jpg" alt="Myosotis" className="brand-logo" />
+          <span className="brand-text">Myosotis</span>
+          <button className="icon-btn sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Tutup navigasi">
+            <X size={20} />
+          </button>
         </div>
 
-        <div className="sidebar-section-label">Workspace</div>
         <nav className="nav-list" aria-label="Navigasi utama">
           {items.map((item) => (
             <NavLink
@@ -71,8 +64,12 @@ export function AppShell() {
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
               onClick={() => setMobileOpen(false)}
             >
-              <span className="nav-dot" aria-hidden="true" />
-              <span className="nav-label">{item.label}</span>
+              {({ isActive }) => (
+                <>
+                  <item.icon size={20} weight={isActive ? "fill" : "regular"} aria-hidden="true" />
+                  <span className="nav-label">{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -80,22 +77,15 @@ export function AppShell() {
         {!isOwner && (
           <div className="sidebar-note">
             <strong>Mode management (read-only)</strong>
-            <p>Hanya Executive Dashboard agregat yang ditampilkan. Backend tetap menegakkan RBAC.</p>
+            <p>Hanya ringkasan agregat yang ditampilkan.</p>
           </div>
         )}
 
         <div className="sidebar-footer">
-          <div className="user-chip">
-            <div className="user-avatar" aria-hidden="true">{(user?.display_name || "U").slice(0, 1).toUpperCase()}</div>
-            <div className="user-meta">
-              <div className="user-name">{user?.display_name || "User"}</div>
-              <div className="user-role">{known ? roleLabel(role) : "Unknown role"}</div>
-            </div>
-          </div>
-          <button className="btn btn-ghost btn-small" onClick={handleLogout} disabled={loggingOut}>
-            {loggingOut ? "Keluar..." : "Logout"}
+          <button className="icon-btn" onClick={handleLogout} disabled={loggingOut} aria-label="Logout" title="Logout">
+            <SignOut size={20} />
           </button>
-          {logoutError && <div className="inline-error">{logoutError}</div>}
+          {logoutError && <div className="inline-error" role="alert">{logoutError}</div>}
         </div>
       </aside>
 
@@ -103,20 +93,19 @@ export function AppShell() {
 
       <div className="main-area">
         <header className="topbar">
-          <button className="mobile-menu-btn" onClick={() => setMobileOpen((v) => !v)} aria-label="Buka menu">
-            <span />
-            <span />
-            <span />
+          <button className="icon-btn mobile-menu-btn" onClick={() => setMobileOpen((v) => !v)} aria-label="Buka menu">
+            <List size={22} />
           </button>
-          <img src="/myosotis-logo.jpg" alt="" aria-hidden="true" className="topbar-logo" />
           <div>
-            <div className="topbar-kicker">Myosotis x USA Squad / {today}</div>
             <h1 className="topbar-title">{active?.label || "Workspace"}</h1>
+            <div className="topbar-kicker">{today}</div>
           </div>
           <div className="topbar-right">
-            <span className={`role-pill ${isOwner ? "role-owner" : known ? "role-management" : "role-unknown"}`}>
-              {known ? roleLabel(role) : "Unknown"}
-            </span>
+            <div className="user-avatar" aria-hidden="true">{(user?.display_name || "U").slice(0, 1).toUpperCase()}</div>
+            <div className="user-meta">
+              <div className="user-name">{user?.display_name || "User"}</div>
+              <div className="user-role">{known ? roleLabel(role) : "Unknown role"}</div>
+            </div>
           </div>
         </header>
 

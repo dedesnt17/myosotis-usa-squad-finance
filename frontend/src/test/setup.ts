@@ -15,3 +15,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+// jsdom tidak punya ResizeObserver; dibutuhkan ResponsiveContainer (Recharts).
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

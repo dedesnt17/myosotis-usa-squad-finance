@@ -1,11 +1,13 @@
-﻿import type { AIMessage } from "../../../lib/api/ai";
+import { AgentIcon } from "./AgentIcon";
+import type { AgentKey } from "./types";
+import type { AIMessage } from "../../../lib/api/ai";
 import { formatTimeLabel } from "./types";
 import { MarkdownContent } from "./MarkdownContent";
 
 type Props = {
   message: AIMessage;
   agentName: string;
-  agentTone: string;
+  agentTone: AgentKey;
 };
 
 export function MessageBubble({ message, agentName, agentTone }: Props) {
@@ -13,9 +15,7 @@ export function MessageBubble({ message, agentName, agentTone }: Props) {
   return (
     <div className={`chat-row ${isUser ? "chat-row-user" : "chat-row-assistant"}`}>
       {!isUser && (
-        <div className={`chat-avatar chat-avatar-${agentTone}`} aria-hidden="true">
-          {agentName.slice(0, 1)}
-        </div>
+        <AgentIcon agent={agentTone} />
       )}
       <div className={`chat-bubble ${isUser ? "chat-bubble-user" : "chat-bubble-assistant"}`}>
         <div className="chat-bubble-meta">

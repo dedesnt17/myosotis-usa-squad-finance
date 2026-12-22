@@ -1,4 +1,6 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChatsCircle, Coins, Info, WarningCircle } from "@phosphor-icons/react";
+import { AgentIcon } from "./components/AgentIcon";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AgentSelector } from "./components/AgentSelector";
 import { ConversationSidebar } from "./components/ConversationSidebar";
 import { ChatThread } from "./components/ChatThread";
@@ -167,25 +169,19 @@ export function AiWorkspacePage() {
   };
 
   return (
-    <div className="page-stack ai-page-stack">
-      <section className="panel ai-workspace-header">
+    <div className="page-stack">
+      <header className="page-heading">
         <div>
-          <p className="eyebrow">Owner Workspace</p>
-          <h2 className="ai-page-title">AI Workspace</h2>
-          <p className="muted">Satu ruang kerja untuk RAN, CHAR, dan RACHA. Chat-first, backend tetap source of truth.</p>
+          <h2>AI Workspace</h2>
+          <p>Ngobrol dengan RAN, CHAR, dan RACHA.</p>
         </div>
-        <div className="ai-service-status">
-          <span className="empty-badge">API: F1-C</span>
-          <span className="status-pill pill-muted">
-            Pricing: {lastBudget?.pricing_validated ? "tervalidasi" : "belum tervalidasi (guard aktif)"}
-          </span>
+        <div className="chip-row">
+          <span className="chip"><Info size={15} aria-hidden="true" />Pricing: {lastBudget?.pricing_validated ? "tervalidasi" : "belum tervalidasi"}</span>
           {lastBudget?.spent_idr != null && lastBudget?.hard_cap_idr != null && (
-            <span className="status-pill pill-info">
-              Budget: Rp{lastBudget.spent_idr} / Rp{lastBudget.hard_cap_idr}
-            </span>
+            <span className="chip"><Coins size={15} aria-hidden="true" />Budget: Rp{lastBudget.spent_idr} / Rp{lastBudget.hard_cap_idr}</span>
           )}
         </div>
-      </section>
+      </header>
 
       {listError && (
         <div className="notice notice-error" role="alert">
@@ -207,6 +203,7 @@ export function AiWorkspacePage() {
           aria-expanded={mobileSidebarOpen}
           aria-controls="ai-sidebar-panel"
         >
+          <ChatsCircle size={16} aria-hidden="true" />
           {mobileSidebarOpen ? "Tutup daftar chat" : "Buka daftar chat"}
         </button>
 
@@ -225,15 +222,10 @@ export function AiWorkspacePage() {
           <div className="ai-main">
             <div className="ai-main-head">
               <div className="ai-main-head-left">
-                <div className={`chat-agent-avatar chat-avatar-${activeAgent.tone}`} aria-hidden="true">
-                  {activeAgent.name.slice(0, 1)}
-                </div>
+                <AgentIcon agent={activeAgent.key} />
                 <div>
-                  <div className="ai-main-agent-line">
-                    <strong>{activeAgent.name}</strong>
-                    <span className={`agent-badge agent-badge-${activeAgent.tone}`}>{activeAgent.role}</span>
-                  </div>
-                  <p className="muted small ai-main-agent-desc">{activeAgent.description}</p>
+                  <strong>{activeAgent.name}</strong>
+                  <p className="muted small">{activeAgent.role}</p>
                 </div>
               </div>
               <div className="ai-main-head-right">
@@ -246,15 +238,14 @@ export function AiWorkspacePage() {
             </div>
 
             <div className="ai-agent-selector-wrap">
-              <div className="ai-agent-selector-label">
-                <span className="panel-label">Pilih agent</span>
-                {activeConversation && <span className="muted small">Agent terkunci untuk percakapan ini.</span>}
-              </div>
+              {activeConversation && <p className="muted small">Agent terkunci untuk percakapan ini.</p>}
               <AgentSelector value={activeAgentKey} onChange={handleAgentChange} disabled={!!activeConversation || sending} />
             </div>
 
             {sendError && (
-              <div className={`notice ${sendError.kind === "pricing_blocked" || sendError.kind === "budget_blocked" ? "notice-warn" : "notice-error"}`} role="alert" style={{ margin: "14px 20px 0" }}>
+              <div className={`notice ${sendError.kind === "pricing_blocked" || sendError.kind === "budget_blocked" ? "notice-warn" : "notice-error"}`} role="alert" style={{ margin: "12px 16px 0" }}>
+                <WarningCircle size={18} aria-hidden="true" />
+                <div>
                 <strong>{sendError.title}</strong>
                 <div className="notice-sub" style={{ color: "inherit" }}>{sendError.message}</div>
                 {sendError.kind === "pricing_blocked" && (
@@ -267,6 +258,7 @@ export function AiWorkspacePage() {
                     Pesan Anda tetap ada di composer. Sistem tidak menebak token/cost.
                   </div>
                 )}
+                </div>
               </div>
             )}
 

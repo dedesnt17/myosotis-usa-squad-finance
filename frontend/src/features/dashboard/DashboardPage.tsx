@@ -1,8 +1,12 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowsLeftRight, Bank, Clock, Coins, CreditCard, HandCoins, Info, Money, Receipt, ShieldCheck, Wallet, WarningCircle } from "@phosphor-icons/react";
+import { LineAreaChart, ChartCard, DonutChart, CHART_BLACK, CHART_BLUE, CHART_GRAY, CHART_RED } from "../../components/charts/Charts";
+import { MetricCard } from "../../components/ui/MetricCard";
+import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { EmptyState, ErrorState } from "../../components/feedback/States";
 import { fetchExecutiveDashboard } from "../../lib/api/dashboard";
-import { fetchPendingApprovals, fetchTransactions, formatIDR, txStatusLabel, txTypeLabel, type FinancialTransaction } from "../../lib/api/finance";
+import { fetchPendingApprovals, fetchTransactions, formatIDR, txTypeLabel, type FinancialTransaction } from "../../lib/api/finance";
 import { ApiError, NetworkError } from "../../lib/api/client";
 import type { ExecutiveDashboardResponse } from "../../types/api";
 import { isOwnerRole, isManagementRole, roleLabel } from "../../lib/auth/roles";
@@ -24,38 +28,6 @@ function widgetNumber(widget: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function widgetBadge(widget: unknown): string {
-  if (!widget || typeof widget !== "object") return "Belum tersedia";
-  const status = (widget as { status?: unknown }).status;
-  if (status === "empty" || status === "unavailable" || status === "not_available") return "Belum tersedia";
-  if (status === "ok" || status === "ready") return "Terhubung";
-  return "Belum tersedia";
-}
-
-function KpiCard({ title, subtitle, widget }: { title: string; subtitle: string; widget: unknown }) {
-  return (
-    <div className="panel kpi-card">
-      <div className="panel-head">
-        <div>
-          <p className="panel-label">{title}</p>
-          <h3 className="kpi-value">{formatMoneyWidget(widget)}</h3>
-        </div>
-        <span className="empty-badge">{widgetBadge(widget)}</span>
-      </div>
-      <p className="muted small">{subtitle}</p>
-    </div>
-  );
-}
-
-function LoadingBlock({ label }: { label: string }) {
-  return (
-    <div className="state-card mt-12">
-      <div className="spinner" aria-hidden="true" />
-      <p>{label}</p>
-    </div>
-  );
-}
-
 function errMessage(err: unknown): { msg: string; kind: "generic" | "forbidden" | "rate" | "network" | "server" } {
   if (err instanceof NetworkError) return { kind: "network", msg: "Tidak dapat terhubung ke server. Periksa koneksi/backend lalu coba lagi." };
   if (err instanceof ApiError) {
@@ -68,19 +40,13 @@ function errMessage(err: unknown): { msg: string; kind: "generic" | "forbidden" 
   return { kind: "network", msg: "Tidak dapat terhubung ke server. Periksa koneksi/backend lalu coba lagi." };
 }
 
-function pct(value: number, max: number): number {
-  if (max <= 0) return 0;
-  const p = (Math.abs(value) / max) * 100;
-  return Math.max(0, Math.min(100, p));
-}
-
 export function DashboardPage() {
   const { user, status, markSessionExpired } = useAuth();
   const isOwner = isOwnerRole(user?.role);
   const isManagement = isManagementRole(user?.role);
 
   const [data, setData] = useState<ExecutiveDashboardResponse | null>(null);
-  const [recentTx, setRecentTx] = useState<FinancialTransaction[]>([]);
+  const [recentAll, setRecentAll] = useState<FinancialTransaction[]>([]);
   const [pending, setPending] = useState<FinancialTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +68,7 @@ export function DashboardPage() {
       if (isOwner) {
         // Owner-only detail lists (backend enforces). Management must not see transaction details.
         const [txRes, pendingRes] = await Promise.allSettled([fetchTransactions(), fetchPendingApprovals()]);
-        if (txRes.status === "fulfilled") setRecentTx(txRes.value.slice(0, 8));
+        if (txRes.status === "fulfilled") setRecentAll(txRes.value);
         else if (txRes.reason instanceof ApiError && txRes.reason.status === 401) { markSessionExpired(); return; }
         else setDetailError("Sebagian data transaksi tidak dapat dimuat.");
 
@@ -110,7 +76,7 @@ export function DashboardPage() {
         else if (pendingRes.reason instanceof ApiError && pendingRes.reason.status === 401) { markSessionExpired(); return; }
         else setDetailError((p) => p || "Sebagian data approval tidak dapat dimuat.");
       } else {
-        setRecentTx([]);
+        setRecentAll([]);
         setPending([]);
       }
     } catch (err) {
@@ -127,42 +93,38 @@ export function DashboardPage() {
     if (status === "authenticated") void load();
   }, [load, status]);
 
+  const recentTx = recentAll.slice(0, 8);
   const widgets = data?.widgets;
   const pendingCount = typeof widgets?.pending_approvals?.count === "number" ? widgets.pending_approvals.count : pending.length;
 
-  const cashflowBars = useMemo(() => {
-    const income = widgetNumber(widgets?.pemasukan);
-    const expense = widgetNumber(widgets?.pengeluaran);
-    const net = widgetNumber(widgets?.cashflow);
-    const max = Math.max(Math.abs(income), Math.abs(expense), Math.abs(net), 1);
-    return { income, expense, net, max };
-  }, [widgets]);
+  const statusData = useMemo(() => {
+    const count = (...list: string[]) => recentAll.filter((t) => list.includes(t.status)).length;
+    return [
+      { name: "Posted", value: count("posted"), color: CHART_BLUE },
+      { name: "Approved", value: count("approved"), color: CHART_BLACK },
+      { name: "Pending", value: count("pending_approval"), color: "#c18a22" },
+      { name: "Draft", value: count("draft"), color: CHART_GRAY },
+      { name: "Ditolak/batal", value: count("rejected", "cancelled"), color: CHART_RED },
+    ].filter((d) => d.value > 0);
+  }, [recentAll]);
 
   return (
     <div className="page-stack">
-      <section className="dashboard-hero">
-        <div className="dashboard-hero-main">
-          <p className="eyebrow">USA Squad x Myosotis Tech Hub</p>
-          <h2>Dashboard keuangan</h2>
-          <p className="muted">
-            Ringkasan finansial organisasi berdasarkan jurnal posted dari backend. Tidak ada angka palsu dan tidak ada data dummy.
-          </p>
+      <header className="page-heading">
+        <div>
+          <h2>Halo, {user?.display_name || "tim"}</h2>
+          <p>Ringkasan keuangan dari jurnal yang sudah diposting.</p>
         </div>
-        <div className="dashboard-hero-aside">
-          <div className="hero-stat">
-            <span className="hero-stat-label">Akses</span>
-            <strong>{isOwner ? "Owner (penuh)" : isManagement ? "Management (agregat read-only)" : roleLabel(user?.role)}</strong>
-          </div>
-          <div className="hero-stat">
-            <span className="hero-stat-label">Status data</span>
-            <strong>{loading ? "Memuat..." : data ? "Terhubung (API)" : "Belum tersedia"}</strong>
-          </div>
+        <div className="chip-row">
+          <span className="chip"><ShieldCheck size={15} aria-hidden="true" /><span>{isOwner ? "Owner (penuh)" : isManagement ? "Management (agregat read-only)" : roleLabel(user?.role)}</span></span>
+          <span className="chip"><ArrowsLeftRight size={15} aria-hidden="true" /><span>{loading ? "Memuat..." : data ? "Terhubung (API)" : "Belum tersedia"}</span></span>
         </div>
-      </section>
+      </header>
 
       {!isOwner && isManagement && (
         <div className="notice notice-info">
-          Tampilan dibatasi untuk peran <strong>Management</strong> (Executive Dashboard agregat saja). Detail transaksi/approval finance tidak ditampilkan.
+          <Info size={18} aria-hidden="true" />
+          <div>Peran <strong>Management</strong> hanya melihat ringkasan agregat. Detail transaksi dan approval tidak ditampilkan.</div>
         </div>
       )}
 
@@ -175,122 +137,96 @@ export function DashboardPage() {
       )}
 
       {loading ? (
-        <LoadingBlock label="Memuat ringkasan dashboard..." />
+        <div className="kpi-grid" role="status">
+          <span className="sr-only">Memuat ringkasan dashboard...</span>
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="skeleton" style={{ height: 128 }} />)}
+        </div>
       ) : data ? (
         <>
-          <section className="kpi-grid">
-            <KpiCard title="Cash on hand" subtitle="Saldo kas (posted ledger)." widget={widgets?.total_cash_on_hand ?? widgets?.total_saldo} />
-            <KpiCard title="Bank balance" subtitle="Saldo bank (posted ledger)." widget={widgets?.total_bank_balance} />
-            <KpiCard title="Accounts receivable" subtitle="Piutang (posted ledger)." widget={widgets?.accounts_receivable} />
-            <KpiCard title="Accounts payable" subtitle="Kewajiban/hutang (posted ledger)." widget={widgets?.accounts_payable ?? widgets?.kewajiban} />
-            <KpiCard title="Total income" subtitle="Pemasukan (posted)." widget={widgets?.pemasukan} />
-            <KpiCard title="Total expense" subtitle="Pengeluaran (posted)." widget={widgets?.pengeluaran} />
-            <KpiCard title="Net cashflow" subtitle="Income - expense (posted)." widget={widgets?.cashflow} />
-            <KpiCard title="Cash & equivalents" subtitle="Kas + bank (posted ledger)." widget={widgets?.total_cash_and_cash_equivalents ?? widgets?.total_saldo} />
+          <section className="kpi-grid" aria-label="Metrik utama">
+            <MetricCard highlight icon={Wallet} label="Kas & setara kas" note="Kas + bank" value={formatMoneyWidget(widgets?.total_cash_and_cash_equivalents ?? widgets?.total_saldo)} />
+            <MetricCard icon={Coins} tone="blue" label="Total pemasukan" note="Posted" value={formatMoneyWidget(widgets?.pemasukan)} />
+            <MetricCard icon={CreditCard} tone="red" label="Total pengeluaran" note="Posted" value={formatMoneyWidget(widgets?.pengeluaran)} />
+            <MetricCard icon={ArrowsLeftRight} label="Arus kas bersih" note="Pemasukan dikurangi pengeluaran" value={formatMoneyWidget(widgets?.cashflow)} />
+            <MetricCard icon={Money} label="Kas tunai" note="Saldo kas" value={formatMoneyWidget(widgets?.total_cash_on_hand ?? widgets?.total_saldo)} />
+            <MetricCard icon={Bank} label="Saldo bank" note="Saldo rekening" value={formatMoneyWidget(widgets?.total_bank_balance)} />
+            <MetricCard icon={HandCoins} label="Piutang" note="Belum diterima" value={formatMoneyWidget(widgets?.accounts_receivable)} />
+            <MetricCard icon={Receipt} label="Kewajiban" note="Belum dibayar" value={formatMoneyWidget(widgets?.accounts_payable ?? widgets?.kewajiban)} />
           </section>
 
-          <section className="finance-snapshot">
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <p className="panel-label">Cashflow snapshot</p>
-                  <h3>Perbandingan arus kas</h3>
-                </div>
-                <span className="empty-badge">Posted</span>
-              </div>
-              <div className="snapshot-bars" aria-label="Perbandingan income, expense, dan net cashflow">
-                <div className="snapshot-row">
-                  <div className="snapshot-row-head"><span>Income</span><strong>{formatMoneyWidget(widgets?.pemasukan)}</strong></div>
-                  <div className="snapshot-track"><div className="snapshot-fill snapshot-fill-income" style={{ width: `${pct(cashflowBars.income, cashflowBars.max)}%` }} /></div>
-                </div>
-                <div className="snapshot-row">
-                  <div className="snapshot-row-head"><span>Expense</span><strong>{formatMoneyWidget(widgets?.pengeluaran)}</strong></div>
-                  <div className="snapshot-track"><div className="snapshot-fill snapshot-fill-expense" style={{ width: `${pct(cashflowBars.expense, cashflowBars.max)}%` }} /></div>
-                </div>
-                <div className="snapshot-row">
-                  <div className="snapshot-row-head"><span>Net cashflow</span><strong>{formatMoneyWidget(widgets?.cashflow)}</strong></div>
-                  <div className="snapshot-track"><div className="snapshot-fill snapshot-fill-net" style={{ width: `${pct(cashflowBars.net, cashflowBars.max)}%` }} /></div>
-                </div>
-              </div>
-              <p className="snapshot-note">Visual ini hanya memetakan angka ringkasan yang sudah dikembalikan backend.</p>
-            </div>
+          <div className="chart-grid">
+            <ChartCard span={8} title="Arus kas" description="Pemasukan, pengeluaran, dan selisihnya">
+              <LineAreaChart label="Grafik arus kas" data={[
+                { name: "Pemasukan", value: widgetNumber(widgets?.pemasukan), color: CHART_BLUE },
+                { name: "Pengeluaran", value: widgetNumber(widgets?.pengeluaran), color: CHART_RED },
+                { name: "Bersih", value: widgetNumber(widgets?.cashflow), color: CHART_BLACK },
+              ]} />
+            </ChartCard>
+            <ChartCard span={4} title="Posisi kas" description="Porsi tunai dan bank">
+              <DonutChart label="Grafik posisi kas" data={[
+                { name: "Tunai", value: widgetNumber(widgets?.total_cash_on_hand), color: CHART_RED },
+                { name: "Bank", value: widgetNumber(widgets?.total_bank_balance), color: CHART_BLUE },
+              ]} />
+            </ChartCard>
+            <ChartCard span={isOwner ? 6 : 8} title="Piutang vs kewajiban" description="Posisi yang belum diselesaikan">
+              <LineAreaChart label="Grafik piutang dan kewajiban" data={[
+                { name: "Piutang", value: widgetNumber(widgets?.accounts_receivable), color: CHART_BLUE },
+                { name: "Kewajiban", value: widgetNumber(widgets?.accounts_payable ?? widgets?.kewajiban), color: CHART_RED },
+              ]} />
+            </ChartCard>
+            {isOwner ? (
+              <ChartCard span={6} title="Status transaksi" description="Jumlah transaksi per status">
+                <DonutChart label="Grafik status transaksi" data={statusData} format={(v) => `${v} transaksi`} />
+              </ChartCard>
+            ) : (
+              <ChartCard span={4} title="Pending approval" description="Menunggu keputusan Owner">
+                <div className="chart-body"><p className="kpi-value">{pendingCount} transaksi</p></div>
+              </ChartCard>
+            )}
 
-            <div className="panel">
+            <section className="panel col-6">
               <div className="panel-head">
-                <div>
-                  <p className="panel-label">Ringkasan posisi</p>
-                  <h3>Posisi keuangan</h3>
-                </div>
-              </div>
-              <div className="balance-list">
-                <div className="balance-item"><span className="balance-item-name">Pending approvals</span><span className="balance-item-value">{pendingCount}</span></div>
-                <div className="balance-item"><span className="balance-item-name">Transaksi terbaru (Owner)</span><span className="balance-item-value">{isOwner ? recentTx.length : "-"}</span></div>
-                <div className="balance-item"><span className="balance-item-name">Sumber data</span><span className="balance-item-value">Posted ledger</span></div>
-                <div className="balance-item"><span className="balance-item-name">Mata uang</span><span className="balance-item-value">IDR</span></div>
-              </div>
-            </div>
-          </section>
-
-          <section className="dashboard-grid">
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <p className="panel-label">Pending approvals</p>
-                  <h3>Menunggu persetujuan Owner</h3>
-                </div>
-                <span className="empty-badge">{pendingCount > 0 ? `${pendingCount} item` : "Kosong"}</span>
+                <h3>Menunggu persetujuan</h3>
+                <span className="status-pill pill-warn"><Clock size={13} weight="fill" aria-hidden="true" />{pendingCount} item</span>
               </div>
               {!isOwner ? (
                 <p className="muted">Ringkasan agregat: {pendingCount} pending approval. Detail hanya untuk Owner.</p>
               ) : pending.length === 0 ? (
-                <EmptyState title="Belum ada approval pending" detail="Transaksi yang menunggu persetujuan akan muncul di sini." />
+                <EmptyState icon={Clock} title="Tidak ada yang menunggu" detail="Transaksi yang disubmit untuk persetujuan muncul di sini." />
               ) : (
-                <div className="simple-list-wrap">
-                  <ul className="simple-list">
-                    {pending.map((t) => (
-                      <li key={t.id}><strong>{t.reference_no}</strong> - {t.description} ({formatIDR(t.amount)})</li>
-                    ))}
-                  </ul>
-                </div>
+                <ul className="simple-list">
+                  {pending.map((t) => (
+                    <li key={t.id}>
+                      <div className="list-main"><strong className="mono">{t.reference_no}</strong><div className="muted small">{t.description}</div></div>
+                      <span className="list-amount">{formatIDR(t.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </div>
+            </section>
 
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <p className="panel-label">Recent transactions</p>
-                  <h3>Transaksi terbaru</h3>
-                </div>
-                <span className="empty-badge">{isOwner ? (recentTx.length > 0 ? "Terhubung" : "Kosong") : "Terbatas"}</span>
-              </div>
+            <section className="panel col-6">
+              <div className="panel-head"><h3>Transaksi terbaru</h3></div>
               {!isOwner ? (
-                <EmptyState title="Detail transaksi disembunyikan" detail="Management hanya melihat ringkasan agregat pada dashboard ini." />
+                <EmptyState icon={ShieldCheck} title="Detail transaksi disembunyikan" detail="Management hanya melihat ringkasan agregat." />
               ) : recentTx.length === 0 ? (
-                <EmptyState title="Belum ada transaksi" detail="Transaksi yang dibuat akan muncul di sini (data dari backend)." />
+                <EmptyState icon={Receipt} title="Belum ada transaksi" detail="Buat draft pertama di Finance center." />
               ) : (
-                <div className="simple-list-wrap">
-                  <ul className="simple-list">
-                    {recentTx.map((t) => (
-                      <li key={t.id}>
-                        <strong>{t.reference_no}</strong> — {txTypeLabel(t.transaction_type)} — {formatIDR(t.amount)} — <span className="muted">{txStatusLabel(t.status)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <ul className="simple-list">
+                  {recentTx.map((t) => (
+                    <li key={t.id}>
+                      {t.transaction_type === "income" ? <ArrowDown size={18} aria-hidden="true" /> : t.transaction_type === "expense" ? <ArrowUp size={18} aria-hidden="true" /> : <ArrowsLeftRight size={18} aria-hidden="true" />}
+                      <div className="list-main"><strong className="mono">{t.reference_no}</strong><div className="muted small">{txTypeLabel(t.transaction_type)}</div></div>
+                      <span className="list-amount">{formatIDR(t.amount)}</span>
+                      <StatusBadge status={t.status} />
+                    </li>
+                  ))}
+                </ul>
               )}
-            </div>
-          </section>
+            </section>
+          </div>
 
-          {detailError && <div className="notice notice-warn">{detailError}</div>}
-
-          {data?.notes && data.notes.length > 0 && (
-            <div className="panel">
-              <p className="panel-label">Catatan sistem</p>
-              <ul className="simple-list">
-                {data.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}
-              </ul>
-            </div>
-          )}
+          {detailError && <div className="notice notice-warn"><WarningCircle size={18} aria-hidden="true" />{detailError}</div>}
         </>
       ) : null}
     </div>

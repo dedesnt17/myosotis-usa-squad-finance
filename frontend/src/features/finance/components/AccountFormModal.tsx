@@ -1,4 +1,5 @@
-﻿import { useMemo, useState } from "react";
+import { FloppyDisk, X } from "@phosphor-icons/react";
+import { useMemo, useState } from "react";
 import type {
   ChartOfAccountCreateInput,
   FinanceAccountSubtype,
@@ -130,7 +131,7 @@ export function AccountFormModal({ busy, error, onClose, onSubmit }: Props) {
             <p className="panel-label">Chart of Accounts</p>
             <h3>Tambah Akun</h3>
           </div>
-          <button className="btn btn-ghost btn-small" onClick={onClose} disabled={busy}>Tutup</button>
+          <button className="btn btn-ghost btn-small" onClick={onClose} disabled={busy}><X size={15} aria-hidden="true" />Tutup</button>
         </div>
 
         <p className="muted small">Akun baru akan dibuat melalui backend. Normal balance mengikuti aturan tipe akun dan tidak dapat diubah manual.</p>
@@ -201,6 +202,7 @@ export function AccountFormModal({ busy, error, onClose, onSubmit }: Props) {
         <div className="form-actions">
           <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Batal</button>
           <button className="btn btn-primary" onClick={() => void handleSubmit()} disabled={busy}>
+            <FloppyDisk size={16} aria-hidden="true" />
             {busy ? "Menyimpan..." : "Simpan Akun"}
           </button>
         </div>
