@@ -1,6 +1,6 @@
 ﻿import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth/AuthContext";
-import { canAccessManagementDashboard, canAccessOwnerWorkspace, isKnownRole } from "../lib/auth/roles";
+import { canAccessFinanceRead, canAccessManagementDashboard, canAccessOwnerWorkspace, isKnownRole } from "../lib/auth/roles";
 
 function LoadingScreen({ label }: { label: string }) {
   return (
@@ -52,6 +52,14 @@ export function DashboardAccessRoute() {
 export function OwnerOnlyRoute() {
   const { user } = useAuth();
   if (!canAccessOwnerWorkspace(user)) {
+    return <Navigate to="/access-denied" replace />;
+  }
+  return <Outlet />;
+}
+
+export function FinanceReadRoute() {
+  const { user } = useAuth();
+  if (!canAccessFinanceRead(user)) {
     return <Navigate to="/access-denied" replace />;
   }
   return <Outlet />;

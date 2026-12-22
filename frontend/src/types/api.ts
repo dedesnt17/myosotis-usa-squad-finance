@@ -37,6 +37,16 @@ export interface CsrfTokenResponse {
   header_name: string;
 }
 
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResponse {
+  status: "ok";
+  message: string;
+}
+
 export interface ApiErrorShape {
   detail?: string | { msg?: string }[] | Record<string, unknown>;
   message?: string;

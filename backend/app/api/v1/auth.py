@@ -16,14 +16,19 @@ from app.core.csrf import (
     validate_origin_and_csrf,
 )
 from app.core.database import get_db
-from app.core.rate_limit import login_rate_limiter
+from app.core.rate_limit import login_rate_limiter, password_change_rate_limiter
 from app.core.security_settings import AUTH_SECURITY_SETTINGS
 from app.models.identity import SessionRecord, User
-from app.schemas.auth import CsrfTokenResponse, LoginRequest, LoginResponse, LogoutResponse, MeResponse, UserPublic
+from app.schemas.auth import ChangePasswordRequest, ChangePasswordResponse, CsrfTokenResponse, LoginRequest, LoginResponse, LogoutResponse, MeResponse, UserPublic
+from app.api.authz import require_owner
+from app.api.deps import get_current_session_and_user
 from app.services.auth_service import (
     GENERIC_LOGIN_ERROR,
     SESSION_INVALID_ERROR,
     AuthenticationError,
+    CurrentPasswordInvalidError,
+    PasswordChangeError,
+    change_own_password,
     get_current_user_for_session,
     get_session_by_raw_token,
     login as auth_login,
@@ -231,3 +236,58 @@ def me_endpoint(
         user=UserPublic.model_validate(user),
         session_expires_at=session_record.expires_at,
     )
+
+
+@router.post("/change-password", response_model=ChangePasswordResponse)
+def change_password_endpoint(
+    payload: ChangePasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current: tuple[SessionRecord, User] = Depends(get_current_session_and_user),
+    _owner: User = Depends(require_owner()),
+) -> ChangePasswordResponse:
+    """Owner-only: change own password. Keeps current session, revokes other sessions."""
+    session_record, user = current
+    validate_origin_and_csrf(
+        request,
+        expected_purpose=CSRF_PURPOSE_AUTHENTICATED,
+        current_session_id=session_record.id,
+    )
+    correlation_id = getattr(request.state, "correlation_id", uuid4())
+    request.state.correlation_id = correlation_id
+
+    limiter_key = f"change-password:user:{user.id}"
+    decision = password_change_rate_limiter.check(limiter_key)
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password change attempts. Please try again later.",
+            headers={"Retry-After": str(decision.retry_after_seconds)},
+        )
+
+    try:
+        change_own_password(
+            db,
+            user=user,
+            current_session=session_record,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+            source_channel="web",
+            correlation_id=correlation_id,
+        )
+    except CurrentPasswordInvalidError as e:
+        # Atomic check+record closes check/record race under concurrent requests.
+        failure_decision = password_change_rate_limiter.check_and_record_failure(limiter_key)
+        if not failure_decision.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many password change attempts. Please try again later.",
+                headers={"Retry-After": str(failure_decision.retry_after_seconds)},
+            )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except PasswordChangeError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Password change failed.")
+
+    return ChangePasswordResponse(status="ok", message="Password updated successfully.")

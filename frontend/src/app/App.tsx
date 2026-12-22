@@ -1,5 +1,5 @@
 ﻿import { Navigate, Route, Routes } from "react-router-dom";
-import { DashboardAccessRoute, KnownRoleRoute, OwnerOnlyRoute, ProtectedRoute, PublicOnlyRoute } from "./route-guards";
+import { DashboardAccessRoute, FinanceReadRoute, KnownRoleRoute, OwnerOnlyRoute, ProtectedRoute, PublicOnlyRoute } from "./route-guards";
 import { LoginPage } from "../features/auth/LoginPage";
 import { AccessDeniedPage } from "../features/auth/AccessDeniedPage";
 import { AppShell } from "../components/layout/AppShell";
@@ -10,6 +10,7 @@ import { ContractsPage } from "../features/contracts/ContractsPage";
 import { TaskCenterPage } from "../features/tasks/TaskCenterPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { ActivityLogsPage } from "../features/activity-logs/ActivityLogsPage";
+import { AccountSecurityPage } from "../features/account/AccountSecurityPage";
 
 export function App() {
   return (
@@ -28,13 +29,17 @@ export function App() {
               <Route path="/" element={<DashboardPage />} />
             </Route>
 
+            <Route element={<FinanceReadRoute />}>
+              <Route path="/finance" element={<FinanceCenterPage />} />
+            </Route>
+
             <Route element={<OwnerOnlyRoute />}>
               <Route path="/ai-workspace" element={<AiWorkspacePage />} />
-              <Route path="/finance" element={<FinanceCenterPage />} />
               <Route path="/contracts" element={<ContractsPage />} />
               <Route path="/tasks" element={<TaskCenterPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/activity-logs" element={<ActivityLogsPage />} />
+              <Route path="/account-security" element={<AccountSecurityPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -363,3 +363,68 @@ def test_finance_reject_cancel_post_reverse_require_csrf_origin(test_engine):
             assert len(jes) == 1
     finally:
         main_app.dependency_overrides.clear()
+
+def test_management_finance_read_only_allowed_and_mutations_denied(test_engine):
+    owner_client = _client(test_engine)
+    mgmt_client = _client(test_engine)
+    try:
+        with Session(test_engine) as db:
+            owner = _make_user(db, username="owner_fin_ro", role="owner")
+            _make_user(db, username="mgmt_fin_ro", role="management")
+            a = _base_accounts(db, owner)
+            tx = _create_draft_direct(db, owner=owner, cash_id=a["cash"].id, income_id=a["income"].id)
+            tx_id = str(tx.id)
+            cash_id = str(a["cash"].id)
+            income_id = str(a["income"].id)
+
+        owner_headers = _login(owner_client, "owner_fin_ro")
+        mgmt_headers = _login(mgmt_client, "mgmt_fin_ro")
+
+        # Management can read approved finance endpoints.
+        read_paths = [
+            "/api/v1/finance/accounts",
+            "/api/v1/finance/transactions",
+            f"/api/v1/finance/transactions/{tx_id}",
+            f"/api/v1/finance/transactions/{tx_id}/approvals",
+            "/api/v1/finance/journals",
+            "/api/v1/finance/balances/accounts",
+            "/api/v1/finance/balances/cashflow-summary",
+        ]
+        for path in read_paths:
+            r = mgmt_client.get(path, headers=mgmt_headers)
+            assert r.status_code == 200, (path, r.text)
+
+        # Pending approvals remains forbidden for management.
+        r = mgmt_client.get("/api/v1/finance/transactions/pending-approvals", headers=mgmt_headers)
+        assert r.status_code == 403
+
+        # Owner still can read pending approvals endpoint (authorized path).
+        r = owner_client.get("/api/v1/finance/transactions/pending-approvals", headers=owner_headers)
+        assert r.status_code == 200
+
+        # Management cannot mutate/create/approve/post/reverse.
+        mutation_cases = [
+            ("post", "/api/v1/finance/accounts", {"code": f"1999-{uuid4().hex[:4]}", "name": "Nope", "account_type": "asset", "account_subtype": "cash", "normal_balance": "debit", "is_postable": True}),
+            ("post", "/api/v1/finance/transactions/drafts", _draft_payload(cash_id, income_id)),
+            ("patch", f"/api/v1/finance/transactions/{tx_id}", {"description": "mgmt edit"}),
+            ("post", f"/api/v1/finance/transactions/{tx_id}/submit", {"note": "x"}),
+            ("post", f"/api/v1/finance/transactions/{tx_id}/approve", {"note": "x"}),
+            ("post", f"/api/v1/finance/transactions/{tx_id}/reject", {"note": "x"}),
+            ("post", f"/api/v1/finance/transactions/{tx_id}/cancel", {"note": "x"}),
+            ("post", f"/api/v1/finance/transactions/{tx_id}/post", {"note": "x"}),
+            ("post", f"/api/v1/finance/transactions/{tx_id}/reverse", {"note": "x"}),
+        ]
+        for method, path, payload in mutation_cases:
+            if method == "post":
+                r = mgmt_client.post(path, json=payload, headers=mgmt_headers)
+            else:
+                r = mgmt_client.patch(path, json=payload, headers=mgmt_headers)
+            assert r.status_code == 403, (method, path, r.text)
+
+        # No mutation side effects: draft still exists unchanged.
+        with Session(test_engine) as db:
+            tx_db = db.execute(select(FinancialTransaction).where(FinancialTransaction.id == tx.id)).scalar_one()
+            assert tx_db.status == "draft"
+            assert tx_db.description == "seed"
+    finally:
+        main_app.dependency_overrides.clear()

@@ -25,6 +25,10 @@ export function canAccessManagementDashboard(user: UserPublic | null | undefined
   return !!user && user.is_active && (isOwnerRole(user.role) || isManagementRole(user.role));
 }
 
+export function canAccessFinanceRead(user: UserPublic | null | undefined): boolean {
+  return !!user && user.is_active && (isOwnerRole(user.role) || isManagementRole(user.role));
+}
+
 export function roleLabel(role: string | null | undefined): string {
   const r = normalizeRole(role);
   if (r === "owner") return "Owner";

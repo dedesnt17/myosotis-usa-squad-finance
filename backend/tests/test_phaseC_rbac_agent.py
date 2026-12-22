@@ -224,11 +224,19 @@ def test_owner_can_access_executive_dashboard(test_engine) -> None:
 
 
 def test_management_denied_for_sensitive_endpoints_directly(test_engine) -> None:
-    """Management must be denied by backend even on direct API calls."""
+    """Management may read finance (approved) but must be denied for owner-sensitive endpoints."""
     probe = APIRouter(prefix="/_test_rbac")
 
     @probe.get("/finance-raw")
     def _finance_raw(_user=Depends(require_permission(Permission.FINANCE_RAW_READ))):
+        return {"ok": True}
+
+    @probe.get("/finance-approve")
+    def _finance_approve(_user=Depends(require_permission(Permission.FINANCE_APPROVE))):
+        return {"ok": True}
+
+    @probe.get("/finance-config")
+    def _finance_config(_user=Depends(require_permission(Permission.FINANCE_CONFIG_MANAGE))):
         return {"ok": True}
 
     @probe.get("/ai-usage")
@@ -243,35 +251,22 @@ def test_management_denied_for_sensitive_endpoints_directly(test_engine) -> None
     def _ai_command(_user=Depends(require_permission(Permission.AI_COMMAND_EXECUTE))):
         return {"ok": True}
 
-    app = FastAPI()
-    app.include_router(probe)
-
-    def override_get_db():
-        db = Session(test_engine)
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = override_get_db
-    with Session(test_engine) as db:
-        _create_user(db, username="mgmt_denied", role="management")
-    with TestClient(app, base_url="http://testserver") as client:
-        # login via main app session is not shared with this probe app; do session+cookie manually
-        pass
-
-    # Use main_app with temporary router for real auth dependency compatibility
     main_app.include_router(probe)
     client = _make_client(test_engine)
     try:
         with Session(test_engine) as db:
-            # user may already exist from previous partial run; ignore
             existing = db.execute(select(User).where(User.username == "mgmt_denied2")).scalar_one_or_none()
             if not existing:
                 _create_user(db, username="mgmt_denied2", role="management")
         assert _login(client, "mgmt_denied2").status_code == 200
 
-        for path in ["/_test_rbac/finance-raw", "/_test_rbac/ai-usage", "/_test_rbac/settings", "/_test_rbac/ai-command"]:
+        # Approved read-only finance access
+        resp = client.get("/_test_rbac/finance-raw")
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"ok": True}
+
+        # Still denied for mutation/approval/config/sensitive owner endpoints
+        for path in ["/_test_rbac/finance-approve", "/_test_rbac/finance-config", "/_test_rbac/ai-usage", "/_test_rbac/settings", "/_test_rbac/ai-command"]:
             resp = client.get(path)
             assert resp.status_code == 403, path
             assert resp.json()["detail"] == "Forbidden."
@@ -399,8 +394,12 @@ def test_direct_service_invocation_cannot_bypass_policy(test_engine) -> None:
         mgmt = _create_user(db, username="mgmt_direct", role="management")
         _seed_agents(db)
 
+        # Approved policy: management has read-only finance access.
+        require_user_permission(db, actor_user=mgmt, permission=Permission.FINANCE_RAW_READ)
+
+        # But management still cannot bypass mutation/approval policy.
         with pytest.raises(AuthorizationError):
-            require_user_permission(db, actor_user=mgmt, permission=Permission.FINANCE_RAW_READ)
+            require_user_permission(db, actor_user=mgmt, permission=Permission.FINANCE_APPROVE)
 
         with pytest.raises(AuthorizationError):
             authorize_agent_action(db, agent_key="ran", action=AgentAction.FINANCE_DATA_READ)
@@ -418,7 +417,7 @@ def test_audit_records_permission_denial(test_engine) -> None:
         mgmt = _create_user(db, username="mgmt_audit_deny", role="management")
         before = db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.access_denied.permission"))
         with pytest.raises(AuthorizationError):
-            require_user_permission(db, actor_user=mgmt, permission=Permission.FINANCE_RAW_READ)
+            require_user_permission(db, actor_user=mgmt, permission=Permission.FINANCE_APPROVE)
         after = db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "auth.access_denied.permission"))
         assert int(after) == int(before) + 1
 
@@ -427,6 +426,6 @@ def test_audit_records_permission_denial(test_engine) -> None:
         ).scalars().first()
         assert row is not None
         assert row.actor_user_id == mgmt.id
-        assert row.after_json["permission"] == "finance.raw.read"
+        assert row.after_json["permission"] == "finance.approve"
         assert row.after_json["role"] == "management"
 
