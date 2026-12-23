@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from typing import Any, Mapping
 
 import httpx
@@ -74,7 +75,7 @@ class OpenRouterProvider:
         return f"{base}/chat/completions"
 
     def _build_payload(self, request: AIChatRequest) -> dict[str, Any]:
-        model = (request.model or "").strip() or self._settings.openrouter_model.strip()
+        model = (request.model or "").strip()
         if not model:
             raise AIConfigError(
                 safe_message="OpenRouter model is not configured.",
@@ -116,48 +117,34 @@ class OpenRouterProvider:
 
     def _request(self, payload: dict[str, Any]) -> httpx.Response:
         timeout = httpx.Timeout(self._settings.openrouter_timeout_seconds)
-        max_retries = max(0, int(self._settings.openrouter_max_retries))
-        last_exc: Exception | None = None
 
         def send(client: httpx.Client) -> httpx.Response:
             return client.post(self._endpoint(), headers=self._headers(), json=payload)
 
-        # Do not retry ambiguous failures (timeout after send). Retry only clear transient HTTP statuses.
-        for attempt in range(max_retries + 1):
-            try:
-                if self._client is not None:
-                    response = send(self._client)
-                else:
-                    with httpx.Client(timeout=timeout, transport=self._transport) as client:
-                        response = send(client)
-            except httpx.TimeoutException as exc:
-                # Ambiguous: request may have been processed. Do not auto-retry.
-                raise AIProviderTimeoutError(
-                    safe_message="AI provider request timed out. Please try again after checking status.",
-                    code="ai_timeout",
-                    retryable=False,
-                ) from exc
-            except httpx.RequestError as exc:
-                last_exc = exc
-                # Transport-level error before/around send can be transient; allow limited retry.
-                if attempt < max_retries:
-                    continue
-                raise AIProviderUnavailableError(
-                    safe_message="AI provider is unavailable.",
-                    code="ai_unavailable",
-                    retryable=True,
-                ) from exc
-
-            if response.status_code in {502, 503, 504} and attempt < max_retries:
-                continue
-            return response
-
-        # Should not happen.
-        raise AIProviderUnavailableError(
-            safe_message="AI provider is unavailable.",
-            code="ai_unavailable",
-            retryable=True,
-        ) from last_exc
+        # Maksimal satu HTTP request per logical AI request.
+        # Timeout/transport errors and HTTP 5xx gateway responses are ambiguous:
+        # upstream may already have processed a paid request, so no automatic retry.
+        try:
+            if self._client is not None:
+                return send(self._client)
+            with httpx.Client(timeout=timeout, transport=self._transport) as client:
+                return send(client)
+        except httpx.TimeoutException as exc:
+            # Ambiguous: request may have been processed. Do not auto-retry.
+            raise AIProviderTimeoutError(
+                safe_message="AI provider request timed out. Please try again after checking status.",
+                code="ai_timeout",
+                retryable=False,
+                ambiguous=True,
+            ) from exc
+        except httpx.RequestError as exc:
+            # Ambiguous: could have been sent before/around failure. Do not auto-retry.
+            raise AIProviderUnavailableError(
+                safe_message="AI provider request failed before a confirmed response. Cost/status is ambiguous; no automatic retry was attempted.",
+                code="ai_unavailable_ambiguous",
+                retryable=False,
+                ambiguous=True,
+            ) from exc
 
     def _map_http_error(self, response: httpx.Response) -> None:
         status = response.status_code
@@ -181,11 +168,13 @@ class OpenRouterProvider:
                 status_code=status,
             )
         if 500 <= status < 600:
+            # 5xx is ambiguous: request may have been processed upstream before gateway error.
             raise AIProviderUnavailableError(
-                safe_message="AI provider is temporarily unavailable.",
-                code="ai_provider_unavailable",
+                safe_message="AI provider returned a server/gateway error. Request outcome is ambiguous; no automatic retry was attempted.",
+                code="ai_provider_5xx_ambiguous",
                 status_code=status,
-                retryable=True,
+                retryable=False,
+                ambiguous=True,
             )
         raise AIProviderUnavailableError(
             safe_message="AI provider returned an unexpected response.",
@@ -197,40 +186,51 @@ class OpenRouterProvider:
         try:
             data = response.json()
         except (ValueError, json.JSONDecodeError) as exc:
+            # Response was received (possibly HTTP 200). Outcome/cost is ambiguous.
             raise AIProviderBadResponseError(
-                safe_message="AI provider returned an invalid response.",
+                safe_message="AI provider returned an invalid response after receiving the request. Outcome is ambiguous.",
                 code="ai_bad_response",
                 status_code=response.status_code,
+                retryable=False,
+                ambiguous=True,
             ) from exc
 
         if not isinstance(data, Mapping):
             raise AIProviderBadResponseError(
-                safe_message="AI provider returned an invalid response.",
+                safe_message="AI provider returned an invalid response after receiving the request. Outcome is ambiguous.",
                 code="ai_bad_response",
                 status_code=response.status_code,
+                retryable=False,
+                ambiguous=True,
             )
 
         # OpenRouter/OpenAI-compatible shape
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices:
             raise AIProviderBadResponseError(
-                safe_message="AI provider returned no choices.",
+                safe_message="AI provider returned no choices after receiving the request. Outcome is ambiguous.",
                 code="ai_bad_response",
                 status_code=response.status_code,
+                retryable=False,
+                ambiguous=True,
             )
         first = choices[0]
         if not isinstance(first, Mapping):
             raise AIProviderBadResponseError(
-                safe_message="AI provider returned an invalid response.",
+                safe_message="AI provider returned an invalid response after receiving the request. Outcome is ambiguous.",
                 code="ai_bad_response",
                 status_code=response.status_code,
+                retryable=False,
+                ambiguous=True,
             )
         message = first.get("message")
         if not isinstance(message, Mapping):
             raise AIProviderBadResponseError(
-                safe_message="AI provider returned an invalid response.",
+                safe_message="AI provider returned an invalid response after receiving the request. Outcome is ambiguous.",
                 code="ai_bad_response",
                 status_code=response.status_code,
+                retryable=False,
+                ambiguous=True,
             )
         content = message.get("content")
         if isinstance(content, str):
@@ -247,9 +247,11 @@ class OpenRouterProvider:
 
         if not output_text.strip():
             raise AIProviderBadResponseError(
-                safe_message="AI provider returned an empty response.",
+                safe_message="AI provider returned an empty response after receiving the request. Outcome is ambiguous.",
                 code="ai_bad_response",
                 status_code=response.status_code,
+                retryable=False,
+                ambiguous=True,
             )
 
         usage_raw = data.get("usage")
@@ -263,7 +265,62 @@ class OpenRouterProvider:
             total_t = _int_or_none(usage_raw.get("total_tokens"))
             if total_t is None and in_t is not None and out_t is not None:
                 total_t = in_t + out_t
-            usage = AIUsage(input_tokens=in_t, output_tokens=out_t, total_tokens=total_t)
+
+            # Provider-reported cost (USD) may be present (e.g. OpenRouter "cost").
+            provider_cost_usd: str | None = None
+            raw_cost = usage_raw.get("cost")
+            if isinstance(raw_cost, (int, float, str)) and not isinstance(raw_cost, bool):
+                try:
+                    d = Decimal(str(raw_cost))
+                    if d >= 0:
+                        provider_cost_usd = str(d)
+                except Exception:
+                    provider_cost_usd = None
+
+            # Fail closed on unknown cost-bearing components we do not model.
+            # Any usage detail beyond basic token counts may indicate cache/tool/web-search/surcharge pricing.
+            known_keys = {"prompt_tokens", "completion_tokens", "total_tokens", "cost"}
+            unknown_keys = {str(k) for k in usage_raw.keys() if str(k) not in known_keys}
+            has_unknown = False
+            # If provider reports only cost + basic tokens, we can still use max(provider_cost, estimate) later.
+            # But detailed breakdown fields are treated as unsupported unless proven empty/zero-safe.
+            for k in unknown_keys:
+                v = usage_raw.get(k)
+                if isinstance(v, Mapping):
+                    # e.g. prompt_tokens_details.cached_tokens / audio_tokens, completion_tokens_details.reasoning_tokens
+                    # Any positive/non-zero numeric detail is unsupported.
+                    for vv in v.values():
+                        if isinstance(vv, (int, float)) and not isinstance(vv, bool) and float(vv) != 0:
+                            has_unknown = True
+                            break
+                        if isinstance(vv, str) and vv.strip() not in ("", "0", "0.0"):
+                            # unknown string detail
+                            has_unknown = True
+                            break
+                    if has_unknown:
+                        break
+                    # Non-empty detail map with unknown semantics: fail closed.
+                    if len(v.keys()) > 0:
+                        has_unknown = True
+                        break
+                elif isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) != 0:
+                    has_unknown = True
+                    break
+                elif isinstance(v, str) and v.strip() not in ("", "0", "0.0"):
+                    has_unknown = True
+                    break
+                elif v not in (None, {}, [], 0, 0.0):
+                    # unknown structure
+                    has_unknown = True
+                    break
+
+            usage = AIUsage(
+                input_tokens=in_t,
+                output_tokens=out_t,
+                total_tokens=total_t,
+                provider_cost_usd=provider_cost_usd,
+                has_unknown_cost_components=has_unknown,
+            )
 
         model = data.get("model") if isinstance(data.get("model"), str) else requested_model
         finish_reason = first.get("finish_reason") if isinstance(first.get("finish_reason"), str) else None

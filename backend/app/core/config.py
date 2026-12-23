@@ -51,7 +51,12 @@ class Settings(BaseSettings):
     # AI / OpenRouter (Phase F) - server-side only. Never expose to frontend/logs/audit.
     openrouter_api_key: SecretStr = Field(default=SecretStr(""))
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_model: str = ""  # intentionally empty until Owner-approved model evaluation
+    # Legacy single-model field (kept for backward compat parsing only; runtime must not silently fallback to it).
+    openrouter_model: str = ""
+    # Per-agent model IDs (Owner-approved). Runtime selects by agent_key; no frontend override.
+    openrouter_model_char: str = ""
+    openrouter_model_ran: str = ""
+    openrouter_model_racha: str = ""
     openrouter_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     openrouter_max_retries: int = Field(default=1, ge=0, le=2)
     openrouter_app_name: str = "Myosotis x USA Squad"
@@ -59,9 +64,21 @@ class Settings(BaseSettings):
     # Pricing guard: do not guess prices/FX. Paid requests stay blocked until explicitly validated.
     openrouter_pricing_validated: bool = False
     openrouter_pricing_source: str = ""
-    # Optional validated pricing inputs (IDR per 1M tokens). Only used when validated=true and source set.
+    openrouter_pricing_validated_at: str = ""
+    # Legacy global pricing fields (deprecated; runtime uses per-model pricing map).
     openrouter_price_input_idr_per_1m: float | None = None
     openrouter_price_output_idr_per_1m: float | None = None
+    # Per-model pricing map JSON keyed by model ID.
+    # Example shape: {"openai/gpt-6-luna":{"input_usd_per_1m":0.1,"output_usd_per_1m":0.5}}
+    openrouter_model_pricing_json: str = ""
+    # FX validation (USD->IDR) for cost calculation. No guessed values.
+    openrouter_fx_usd_idr: float | None = None
+    openrouter_fx_source: str = ""
+    openrouter_fx_validated_at: str = ""
+    # Conservative safety buffer for FX/rounding/provider variance (e.g. 0.20 = 20%).
+    openrouter_pricing_safety_buffer_pct: float = Field(default=0.20, ge=0.0, le=1.0)
+    # Conservative preflight max output tokens used for max-cost estimation before provider call.
+    openrouter_max_estimated_output_tokens: int = Field(default=1024, ge=1, le=32768)
 
     @field_validator("allowed_origins")
     @classmethod

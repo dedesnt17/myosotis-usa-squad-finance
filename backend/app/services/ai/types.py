@@ -21,6 +21,10 @@ class AIUsage:
     # Cost must only be set when pricing source is validated by caller; F1-A does not guess.
     estimated_cost_idr: str | None = None
     pricing_source: str | None = None
+    # Provider-reported cost (USD) when available and parseable. Not assumed valid for billing by itself.
+    provider_cost_usd: str | None = None
+    # True when provider usage contains unsupported/unknown cost-bearing fields (cache/web search/surcharge/etc).
+    has_unknown_cost_components: bool = False
 
 
 @dataclass(frozen=True)
