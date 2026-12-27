@@ -1,19 +1,20 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
-import { ChartBar, CheckSquare, ClockCounterClockwise, FileText, List, Robot, SignOut, SquaresFour, Wallet, X, type Icon } from "@phosphor-icons/react";
+import { ChartBar, CheckSquare, ClockCounterClockwise, FileText, Key, List, Robot, SignOut, SquaresFour, Wallet, X, type Icon } from "@phosphor-icons/react";
 import { useAuth } from "../../lib/auth/AuthContext";
-import { canAccessOwnerWorkspace, isKnownRole, roleLabel } from "../../lib/auth/roles";
+import { canAccessFinanceRead, canAccessOwnerWorkspace, isKnownRole, roleLabel } from "../../lib/auth/roles";
 
-type NavItem = { to: string; label: string; icon: Icon; ownerOnly?: boolean };
+type NavItem = { to: string; label: string; icon: Icon; ownerOnly?: boolean; financeRead?: boolean };
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Executive dashboard", icon: SquaresFour },
   { to: "/ai-workspace", label: "AI workspace", icon: Robot, ownerOnly: true },
-  { to: "/finance", label: "Finance center", icon: Wallet, ownerOnly: true },
+  { to: "/finance", label: "Finance center", icon: Wallet, financeRead: true },
   { to: "/contracts", label: "Contracts", icon: FileText, ownerOnly: true },
   { to: "/tasks", label: "Task center", icon: CheckSquare, ownerOnly: true },
   { to: "/reports", label: "Reports", icon: ChartBar, ownerOnly: true },
   { to: "/activity-logs", label: "Activity logs", icon: ClockCounterClockwise, ownerOnly: true },
+  { to: "/account-security", label: "Account security", icon: Key, ownerOnly: true },
 ];
 
 export function AppShell() {
@@ -26,8 +27,16 @@ export function AppShell() {
   const role = user?.role || "";
   const known = isKnownRole(role);
   const isOwner = canAccessOwnerWorkspace(user);
+  const canFinanceRead = canAccessFinanceRead(user);
 
-  const items = useMemo(() => NAV_ITEMS.filter((i) => (i.ownerOnly ? isOwner : true)), [isOwner]);
+  const items = useMemo(
+    () => NAV_ITEMS.filter((i) => {
+      if (i.ownerOnly) return isOwner;
+      if (i.financeRead) return canFinanceRead;
+      return true;
+    }),
+    [isOwner, canFinanceRead],
+  );
   const active = items.find((i) => (i.to === "/" ? location.pathname === "/" : location.pathname.startsWith(i.to)));
   const today = useMemo(() => new Intl.DateTimeFormat("id-ID", { dateStyle: "full" }).format(new Date()), []);
 
@@ -77,7 +86,7 @@ export function AppShell() {
         {!isOwner && (
           <div className="sidebar-note">
             <strong>Mode management (read-only)</strong>
-            <p>Hanya ringkasan agregat yang ditampilkan.</p>
+            <p>Akses terbatas ke Dashboard dan Finance Center (read-only). Backend tetap menegakkan RBAC.</p>
           </div>
         )}
 

@@ -69,6 +69,22 @@ def _validate_password(password: str) -> str:
     return password
 
 
+def _validate_assignable_role(role: str) -> str:
+    normalized = normalize_role(role)
+    # Only management is assignable via user management API. Owner is never creatable/assignable.
+    if normalized == OWNER_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Owner role cannot be assigned through User Management.",
+        )
+    if normalized != MANAGEMENT_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Role is not valid.",
+        )
+    return normalized
+
+
 def _get_user_or_404(db: Session, user_id: UUID) -> User:
     user = db.get(User, user_id)
     if user is None:
@@ -138,12 +154,14 @@ def create_management_user(
     username: str,
     display_name: str,
     password: str,
+    role: str = MANAGEMENT_ROLE,
     correlation_id: UUID | None = None,
 ) -> User:
     corr = correlation_id or uuid4()
     normalized_username = _validate_username(username)
     normalized_display_name = _validate_display_name(display_name)
     valid_password = _validate_password(password)
+    validated_role = _validate_assignable_role(role)
 
     # Prevent duplicates early (friendly 409), DB unique still authoritative.
     existing = db.execute(select(User).where(User.username == normalized_username)).scalar_one_or_none()
@@ -155,7 +173,7 @@ def create_management_user(
         username=normalized_username,
         display_name=normalized_display_name,
         password_hash=hash_password(valid_password),
-        role=MANAGEMENT_ROLE,
+        role=validated_role,
         is_active=True,
         created_at=now,
         updated_at=now,
@@ -192,35 +210,75 @@ def update_management_user(
     *,
     actor_user: User,
     target_user_id: UUID,
-    display_name: str,
+    display_name: str | None = None,
+    role: str | None = None,
     correlation_id: UUID | None = None,
 ) -> User:
     corr = correlation_id or uuid4()
     target = _get_user_or_404(db, target_user_id)
     _ensure_not_self(actor_user, target)
     _ensure_management_target(target, action="update")
-    new_name = _validate_display_name(display_name)
+
+    if display_name is None and role is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="At least one field must be provided.",
+        )
 
     before = _user_snapshot(target)
-    if target.display_name == new_name:
+    changed = False
+    role_changed = False
+    name_changed = False
+
+    if role is not None:
+        new_role = _validate_assignable_role(role)
+        if normalize_role(target.role) != new_role:
+            # Defense in depth: never allow assigning owner / escalating.
+            if new_role == OWNER_ROLE:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Owner role cannot be assigned through User Management.")
+            target.role = new_role
+            role_changed = True
+            changed = True
+
+    if display_name is not None:
+        new_name = _validate_display_name(display_name)
+        if target.display_name != new_name:
+            target.display_name = new_name
+            name_changed = True
+            changed = True
+
+    if not changed:
         return target
 
-    target.display_name = new_name
     target.updated_at = _utcnow()
     db.add(target)
     try:
-        record_audit_event(
-            db,
-            actor_type="user",
-            actor_user_id=actor_user.id,
-            action="user.updated",
-            entity_type="user",
-            entity_id=target.id,
-            source_channel="web",
-            correlation_id=corr,
-            before=before,
-            after=_user_snapshot(target),
-        )
+        if name_changed:
+            record_audit_event(
+                db,
+                actor_type="user",
+                actor_user_id=actor_user.id,
+                action="user.updated",
+                entity_type="user",
+                entity_id=target.id,
+                source_channel="web",
+                correlation_id=corr,
+                before=before,
+                after=_user_snapshot(target),
+            )
+        if role_changed:
+            record_audit_event(
+                db,
+                actor_type="user",
+                actor_user_id=actor_user.id,
+                action="user.role_changed",
+                entity_type="user",
+                entity_id=target.id,
+                source_channel="web",
+                correlation_id=corr,
+                before=before,
+                after=_user_snapshot(target),
+            )
         db.commit()
     except Exception:
         db.rollback()

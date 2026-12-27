@@ -175,6 +175,8 @@ const CONFIRM_BUTTON: Record<ConfirmKind, string> = {
 export function FinanceCenterPage() {
   const { markSessionExpired, user } = useAuth();
   const isOwner = user?.role === "owner";
+  const canManageFinance = isOwner;
+  const visibleTabs = useMemo(() => (canManageFinance ? TABS : TABS.filter((t) => t.key !== "approvals")), [canManageFinance]);
   const [tab, setTab] = useState<TabKey>("overview");
 
   const [summary, setSummary] = useState<CashflowSummary | null>(null);
@@ -256,6 +258,13 @@ export function FinanceCenterPage() {
   }, [accounts.length, handleErr]);
 
   const loadApprovals = useCallback(async () => {
+    if (!canManageFinance) {
+      setPending([]);
+      setErrors((p) => ({ ...p, approvals: null }));
+      setLoaded((p) => ({ ...p, approvals: true }));
+      setLoading((p) => ({ ...p, approvals: false }));
+      return;
+    }
     setLoading((p) => ({ ...p, approvals: true }));
     setErrors((p) => ({ ...p, approvals: null }));
     try {
@@ -265,7 +274,7 @@ export function FinanceCenterPage() {
       setLoaded((p) => ({ ...p, approvals: true }));
     } catch (e) { handleErr(e, "approvals"); }
     finally { setLoading((p) => ({ ...p, approvals: false })); }
-  }, [accounts.length, handleErr]);
+  }, [accounts.length, canManageFinance, handleErr]);
 
   const loadCOA = useCallback(async () => {
     setLoading((p) => ({ ...p, coa: true }));
@@ -293,13 +302,16 @@ export function FinanceCenterPage() {
   const loadTab = useCallback((key: TabKey) => {
     if (key === "overview") void loadOverview();
     if (key === "transactions") void loadTransactions();
-    if (key === "approvals") void loadApprovals();
+    if (key === "approvals" && canManageFinance) void loadApprovals();
     if (key === "coa") void loadCOA();
     if (key === "journals") void loadJournals();
-  }, [loadOverview, loadTransactions, loadApprovals, loadCOA, loadJournals]);
+  }, [loadOverview, loadTransactions, loadApprovals, loadCOA, loadJournals, canManageFinance]);
 
   useEffect(() => { void loadOverview(); }, [loadOverview]);
-  useEffect(() => { if (tab !== "overview" && !loaded[tab]) loadTab(tab); }, [tab, loaded, loadTab]);
+  useEffect(() => {
+    if (!canManageFinance && tab === "approvals") { setTab("overview"); return; }
+    if (tab !== "overview" && !loaded[tab]) loadTab(tab);
+  }, [tab, loaded, loadTab, canManageFinance]);
 
   const refreshTxLists = useCallback((fresh: FinancialTransaction) => {
     setTransactions((prev) => prev.map((t) => (t.id === fresh.id ? fresh : t)));
@@ -318,8 +330,10 @@ export function FinanceCenterPage() {
   };
 
   const refreshWorkflowData = useCallback(async () => {
-    await Promise.allSettled([loadTransactions(), loadApprovals(), loadOverview(), loadJournals()]);
-  }, [loadTransactions, loadApprovals, loadOverview, loadJournals]);
+    const tasks: Promise<unknown>[] = [loadTransactions(), loadOverview(), loadJournals()];
+    if (canManageFinance) tasks.push(loadApprovals());
+    await Promise.allSettled(tasks);
+  }, [loadTransactions, loadApprovals, loadOverview, loadJournals, canManageFinance]);
 
   const openTxDetail = async (tx: FinancialTransaction) => {
     setSelectedTx(tx);
@@ -348,7 +362,7 @@ export function FinanceCenterPage() {
   };
 
   const openCreateForm = async () => {
-    if (actionBusy) return;
+    if (!canManageFinance || actionBusy) return;
     try {
       if (accounts.length === 0) { setAccounts(await fetchAccounts()); }
     } catch (e) { handleErr(e, "transactions"); return; }
@@ -377,7 +391,7 @@ export function FinanceCenterPage() {
     }
   };
 
-  const openEditForm = (tx: FinancialTransaction) => setDraftForm({ mode: "edit", tx });
+  const openEditForm = (tx: FinancialTransaction) => { if (!canManageFinance) return; setDraftForm({ mode: "edit", tx }); };
 
   const submitDraftForm = async (payload: TransactionDraftInput | TransactionDraftUpdate, mode: "create" | "edit") => {
     if (actionBusy || busyRef.current) return;
@@ -405,6 +419,7 @@ export function FinanceCenterPage() {
   };
 
   const openConfirm = (kind: ConfirmKind, tx: FinancialTransaction) => {
+    if (!canManageFinance) return;
     setConfirmAction({ kind, tx });
     if (kind === "post" && tx.transaction_type === "adjustment") {
       setActionNote(tx.notes || "");
@@ -489,13 +504,19 @@ export function FinanceCenterPage() {
       </header>
 
       <div className="tab-bar" role="tablist" aria-label="Finance tabs">
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={`tab-btn ${tab === t.key ? "active" : ""}`} onClick={() => setTab(t.key)}>
             <t.icon size={16} aria-hidden="true" />
             {t.label}
           </button>
         ))}
       </div>
+
+      {!canManageFinance && (
+        <div className="notice notice-info">
+          Mode <strong>read-only</strong>: Anda dapat melihat data finance, tetapi tidak dapat membuat/mengubah/menyetujui/mem-posting transaksi atau mengubah COA.
+        </div>
+      )}
 
       {actionMsg && (
         <div className={`notice ${actionMsg.tone === "ok" ? "notice-info" : "notice-error"}`}>{actionMsg.tone === "ok" ? <CheckCircle size={18} aria-hidden="true" /> : <WarningCircle size={18} aria-hidden="true" />}{actionMsg.text}</div>
@@ -601,19 +622,19 @@ export function FinanceCenterPage() {
                       <td>
                         <div className="row-actions">
                           <button className="btn btn-ghost btn-small" onClick={() => void openTxDetail(t)}><Eye size={15} aria-hidden="true" />Detail</button>
-                          {t.status === "draft" && (
+                          {canManageFinance && t.status === "draft" && (
                             <>
                               <button className="btn btn-secondary btn-small" onClick={() => openEditForm(t)} disabled={actionBusy}><PencilSimple size={15} aria-hidden="true" />Edit</button>
                               <button className="btn btn-primary btn-small" onClick={() => onSubmit(t)} disabled={actionBusy}><PaperPlaneTilt size={15} aria-hidden="true" />Submit</button>
                             </>
                           )}
-                          {(t.status === "draft" || t.status === "pending_approval" || t.status === "approved") && (
+                          {canManageFinance && (t.status === "draft" || t.status === "pending_approval" || t.status === "approved") && (
                             <button className="btn btn-ghost btn-small" onClick={() => onCancel(t)} disabled={actionBusy}><Prohibit size={15} aria-hidden="true" />Cancel</button>
                           )}
-                          {t.status === "approved" && (
+                          {canManageFinance && t.status === "approved" && (
                             <button className="btn btn-primary btn-small" onClick={() => onPost(t)} disabled={actionBusy}><UploadSimple size={15} aria-hidden="true" />Post</button>
                           )}
-                          {t.status === "posted" && (
+                          {canManageFinance && t.status === "posted" && (
                             <button className="btn btn-danger btn-small" onClick={() => onReverse(t)} disabled={actionBusy}><ArrowCounterClockwise size={15} aria-hidden="true" />Reverse</button>
                           )}
                         </div>
@@ -652,8 +673,8 @@ export function FinanceCenterPage() {
                       <td data-label="Aksi">
                         <div className="row-actions">
                           <button className="btn btn-ghost btn-small" onClick={() => void openTxDetail(t)}><Eye size={15} aria-hidden="true" />Detail</button>
-                          <button className="btn btn-primary btn-small" onClick={() => onApprove(t)} disabled={actionBusy}><Check size={15} aria-hidden="true" />Approve</button>
-                          <button className="btn btn-danger btn-small" onClick={() => onReject(t)} disabled={actionBusy}><X size={15} aria-hidden="true" />Reject</button>
+                          {canManageFinance && <button className="btn btn-primary btn-small" onClick={() => onApprove(t)} disabled={actionBusy}><Check size={15} aria-hidden="true" />Approve</button>}
+                          {canManageFinance && <button className="btn btn-danger btn-small" onClick={() => onReject(t)} disabled={actionBusy}><X size={15} aria-hidden="true" />Reject</button>}
                         </div>
                       </td>
                     </tr>
@@ -778,7 +799,7 @@ export function FinanceCenterPage() {
                   <DetailRow label="Rejection reason" value={selectedTx.rejection_reason || "-"} />
                   <DetailRow label="Cancel reason" value={selectedTx.cancel_reason || "-"} />
                 </div>
-                {(selectedTx.status === "pending_approval" || selectedTx.status === "draft" || selectedTx.status === "approved") && (
+                {canManageFinance && (selectedTx.status === "pending_approval" || selectedTx.status === "draft" || selectedTx.status === "approved") && (
                   <div className="row-actions mt-16">
                     {selectedTx.status === "pending_approval" && (
                       <>
@@ -791,12 +812,12 @@ export function FinanceCenterPage() {
                     )}
                   </div>
                 )}
-                {selectedTx.status === "approved" && (
+                {canManageFinance && selectedTx.status === "approved" && (
                   <div className="row-actions mt-16">
                     <button className="btn btn-primary" onClick={() => onPost(selectedTx)} disabled={actionBusy}><UploadSimple size={15} aria-hidden="true" />Post</button>
                   </div>
                 )}
-                {selectedTx.status === "posted" && (
+                {canManageFinance && selectedTx.status === "posted" && (
                   <div className="row-actions mt-16">
                     <button className="btn btn-danger" onClick={() => onReverse(selectedTx)} disabled={actionBusy}><ArrowCounterClockwise size={15} aria-hidden="true" />Reverse</button>
                   </div>

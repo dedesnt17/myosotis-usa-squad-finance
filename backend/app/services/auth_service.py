@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.security import (
     generate_session_token,
+    hash_password,
     hash_session_token,
     verify_password,
 )
@@ -256,3 +257,146 @@ def revoke_session(
     db.commit()
     db.refresh(session)
     return session
+
+
+def _revoke_other_active_sessions_for_user(
+    db: Session,
+    *,
+    user_id: UUID,
+    keep_session_id: UUID,
+    now: datetime,
+) -> int:
+    """Revoke other active sessions for a user, keeping the current session.
+
+    Transaction-aware: NO commit. Caller owns transaction.
+    """
+    stmt = (
+        update(SessionRecord)
+        .where(
+            SessionRecord.user_id == user_id,
+            SessionRecord.id != keep_session_id,
+            SessionRecord.revoked_at.is_(None),
+            SessionRecord.expires_at > now,
+        )
+        .values(revoked_at=now)
+    )
+    result = db.execute(stmt)
+    return int(result.rowcount or 0)
+
+
+class PasswordChangeError(ValueError):
+    """Raised for safe password-change failures."""
+
+
+class CurrentPasswordInvalidError(PasswordChangeError):
+    """Raised when the current password is incorrect."""
+
+
+def change_own_password(
+    db: Session,
+    *,
+    user: User,
+    current_session: SessionRecord,
+    current_password: str,
+    new_password: str,
+    source_channel: str = "web",
+    correlation_id: UUID | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Change the authenticated user's own password atomically.
+
+    - Verifies current password.
+    - Rejects invalid/new-equals-old password.
+    - Updates password hash.
+    - Revokes all other active sessions, keeps current session.
+    - Records audit event without secrets.
+    """
+    current = now or _utcnow()
+    corr = correlation_id or uuid4()
+
+    if not isinstance(current_password, str) or not current_password:
+        raise PasswordChangeError("Current password is required.")
+    if not isinstance(new_password, str) or len(new_password) < 8 or len(new_password) > 256:
+        raise PasswordChangeError("Password must be 8-256 characters.")
+
+    # Verify current password (fail closed).
+    if not verify_password(current_password, user.password_hash):
+        record_audit_event(
+            db,
+            actor_type="user",
+            actor_user_id=user.id,
+            action="user.password_change_failed",
+            entity_type="user",
+            entity_id=user.id,
+            source_channel=source_channel,
+            correlation_id=corr,
+            after={"reason": "current_password_invalid"},
+        )
+        db.commit()
+        raise CurrentPasswordInvalidError("Current password is incorrect.")
+
+    # Reject same password.
+    if verify_password(new_password, user.password_hash):
+        raise PasswordChangeError("New password must be different from current password.")
+
+    before = {
+        "id": str(user.id),
+        "username": user.username,
+        "role": user.role,
+        "is_active": bool(user.is_active),
+    }
+
+    try:
+        user.password_hash = hash_password(new_password)
+        user.updated_at = current
+        db.add(user)
+        db.flush()
+
+        revoked_count = _revoke_other_active_sessions_for_user(
+            db,
+            user_id=user.id,
+            keep_session_id=current_session.id,
+            now=current,
+        )
+
+        record_audit_event(
+            db,
+            actor_type="user",
+            actor_user_id=user.id,
+            action="user.password_changed_self",
+            entity_type="user",
+            entity_id=user.id,
+            source_channel=source_channel,
+            correlation_id=corr,
+            before=before,
+            after={
+                **before,
+                "password_changed": True,
+                "other_sessions_revoked_count": revoked_count,
+                "current_session_preserved": True,
+            },
+        )
+        record_audit_event(
+            db,
+            actor_type="user",
+            actor_user_id=user.id,
+            action="user.sessions_revoked",
+            entity_type="user",
+            entity_id=user.id,
+            source_channel=source_channel,
+            correlation_id=corr,
+            before=None,
+            after={
+                "user_id": str(user.id),
+                "revoked_count": revoked_count,
+                "reason": "password_changed_self",
+                "kept_session_id": str(current_session.id),
+            },
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    db.refresh(user)
+    return revoked_count

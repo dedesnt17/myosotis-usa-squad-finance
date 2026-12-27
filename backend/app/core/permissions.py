@@ -57,7 +57,13 @@ class Permission(StrEnum):
 # Explicit allowlist only. Unknown roles get no permissions.
 ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
     UserRole.OWNER.value: frozenset({p for p in Permission}),
-    UserRole.MANAGEMENT.value: frozenset({Permission.DASHBOARD_EXECUTIVE_READ}),
+    # Management: read-only finance visibility (no mutation/approve/config/sensitive-contract).
+    UserRole.MANAGEMENT.value: frozenset(
+        {
+            Permission.DASHBOARD_EXECUTIVE_READ,
+            Permission.FINANCE_RAW_READ,
+        }
+    ),
 }
 
 

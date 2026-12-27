@@ -71,6 +71,7 @@ def create_user(
         username=payload.username,
         display_name=payload.display_name,
         password=payload.password,
+        role=payload.role,
         correlation_id=_correlation_id(request),
     )
     return UserResponse(user=UserListItem.model_validate(user))
@@ -90,6 +91,7 @@ def update_user(
         actor_user=actor,
         target_user_id=user_id,
         display_name=payload.display_name,
+        role=payload.role,
         correlation_id=_correlation_id(request),
     )
     return UserResponse(user=UserListItem.model_validate(user))

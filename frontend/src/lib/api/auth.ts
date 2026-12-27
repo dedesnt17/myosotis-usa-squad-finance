@@ -5,7 +5,7 @@ import {
   restoreCsrfFromCookie,
   setCsrfToken,
 } from "./csrf";
-import type { CsrfTokenResponse, LoginRequest, LoginResponse, LogoutResponse, MeResponse } from "../../types/api";
+import type { ChangePasswordRequest, ChangePasswordResponse, CsrfTokenResponse, LoginRequest, LoginResponse, LogoutResponse, MeResponse } from "../../types/api";
 
 export async function fetchCsrf(): Promise<CsrfTokenResponse> {
   const data = await apiRequest<CsrfTokenResponse>("/api/v1/auth/csrf", { method: "GET" });
@@ -60,4 +60,12 @@ export async function logout(): Promise<LogoutResponse> {
 
 export async function fetchMe(): Promise<MeResponse> {
   return apiRequest<MeResponse>("/api/v1/auth/me", { method: "GET" });
+}
+
+export async function changePassword(payload: ChangePasswordRequest): Promise<ChangePasswordResponse> {
+  return apiRequest<ChangePasswordResponse>("/api/v1/auth/change-password", {
+    method: "POST",
+    body: payload,
+    csrf: true,
+  });
 }

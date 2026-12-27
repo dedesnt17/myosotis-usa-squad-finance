@@ -140,18 +140,39 @@ def _set_validated_pricing(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "openrouter_pricing_validated", True)
     monkeypatch.setattr(settings, "openrouter_pricing_source", "owner_validated_test")
-    monkeypatch.setattr(settings, "openrouter_price_input_idr_per_1m", 1000.0)
-    monkeypatch.setattr(settings, "openrouter_price_output_idr_per_1m", 2000.0)
-    monkeypatch.setattr(settings, "openrouter_model", "test-model")
+    monkeypatch.setattr(settings, "openrouter_pricing_validated_at", "2026-12-22T00:00:00Z")
+    # Per-agent models (no global fallback)
+    monkeypatch.setattr(settings, "openrouter_model_char", "test-model-char")
+    monkeypatch.setattr(settings, "openrouter_model_ran", "test-model-ran")
+    monkeypatch.setattr(settings, "openrouter_model_racha", "test-model-racha")
+    # Per-model pricing map (USD/1M) + validated FX + conservative buffer
+    monkeypatch.setattr(settings, "openrouter_model_pricing_json", '{"test-model-char":{"input_usd_per_1m":0.10,"output_usd_per_1m":0.20},"test-model-ran":{"input_usd_per_1m":0.10,"output_usd_per_1m":0.20},"test-model-racha":{"input_usd_per_1m":0.10,"output_usd_per_1m":0.20}}')
+    monkeypatch.setattr(settings, "openrouter_fx_usd_idr", 16000.0)
+    monkeypatch.setattr(settings, "openrouter_fx_source", "owner_validated_fx")
+    monkeypatch.setattr(settings, "openrouter_fx_validated_at", "2026-12-22T00:00:00Z")
+    monkeypatch.setattr(settings, "openrouter_pricing_safety_buffer_pct", 0.20)
+    monkeypatch.setattr(settings, "openrouter_max_estimated_output_tokens", 64)
+    # legacy fields cleared (no fallback)
+    monkeypatch.setattr(settings, "openrouter_model", "")
+    monkeypatch.setattr(settings, "openrouter_price_input_idr_per_1m", None)
+    monkeypatch.setattr(settings, "openrouter_price_output_idr_per_1m", None)
 
 
 def _set_unvalidated_pricing(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "openrouter_pricing_validated", False)
     monkeypatch.setattr(settings, "openrouter_pricing_source", "")
+    monkeypatch.setattr(settings, "openrouter_pricing_validated_at", "")
+    monkeypatch.setattr(settings, "openrouter_model_char", "test-model-char")
+    monkeypatch.setattr(settings, "openrouter_model_ran", "test-model-ran")
+    monkeypatch.setattr(settings, "openrouter_model_racha", "test-model-racha")
+    monkeypatch.setattr(settings, "openrouter_model_pricing_json", "")
+    monkeypatch.setattr(settings, "openrouter_fx_usd_idr", None)
+    monkeypatch.setattr(settings, "openrouter_fx_source", "")
+    monkeypatch.setattr(settings, "openrouter_fx_validated_at", "")
+    monkeypatch.setattr(settings, "openrouter_model", "")
     monkeypatch.setattr(settings, "openrouter_price_input_idr_per_1m", None)
     monkeypatch.setattr(settings, "openrouter_price_output_idr_per_1m", None)
-    monkeypatch.setattr(settings, "openrouter_model", "test-model")
 
 
 def test_create_list_read_conversation_owner_only(test_engine):
@@ -314,8 +335,9 @@ def test_provider_failure_stores_user_message_and_failed_usage(test_engine, monk
     fake = FakeProvider(fail=AIProviderTimeoutError(safe_message="AI provider request timed out. Please try again after checking status.", code="ai_timeout", retryable=False))
     monkeypatch.setattr(ai_runtime_service, "OpenRouterProvider", lambda settings: fake)
     r = client.post(f"/api/v1/ai/conversations/{conv['id']}/messages", json={"content": "Halo"}, headers=_headers(client))
-    assert r.status_code == 502
-    assert r.json()["detail"]["code"] == "ai_timeout"
+    # Timeout is ambiguous (provider may have charged) => fail-closed with reconciliation required.
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "ai_cost_reconciliation_required"
 
     with Session(test_engine) as db:
         msgs = db.execute(select(AIMessage).where(AIMessage.conversation_id == conv["id"])).scalars().all()
@@ -323,6 +345,8 @@ def test_provider_failure_stores_user_message_and_failed_usage(test_engine, monk
         assert msgs[0].role == "user"
         usage = db.execute(select(AIUsageEvent).where(AIUsageEvent.conversation_id == conv["id"], AIUsageEvent.request_status == "timeout")).scalars().all()
         assert len(usage) == 1
+        assert usage[0].estimated_cost_idr is not None
+        assert usage[0].pricing_source == ai_runtime_service.AMBIGUOUS_COST_MARKER
 
 
 def test_unknown_token_usage_blocked_when_pricing_validated(test_engine, monkeypatch):
@@ -338,13 +362,15 @@ def test_unknown_token_usage_blocked_when_pricing_validated(test_engine, monkeyp
     monkeypatch.setattr(ai_runtime_service, "OpenRouterProvider", lambda settings: fake)
     r = client.post(f"/api/v1/ai/conversations/{conv['id']}/messages", json={"content": "Halo"}, headers=_headers(client))
     assert r.status_code == 409
-    assert r.json()["detail"]["code"] == "ai_usage_unknown"
+    assert r.json()["detail"]["code"] == "ai_cost_reconciliation_required"
 
     with Session(test_engine) as db:
         msgs = db.execute(select(AIMessage).where(AIMessage.conversation_id == conv["id"])).scalars().all()
         assert len(msgs) == 1  # user message stored, no assistant
-        usage = db.execute(select(AIUsageEvent).where(AIUsageEvent.conversation_id == conv["id"], AIUsageEvent.request_status == "blocked_policy")).scalars().all()
+        usage = db.execute(select(AIUsageEvent).where(AIUsageEvent.conversation_id == conv["id"], AIUsageEvent.request_status == "timeout")).scalars().all()
         assert len(usage) == 1
+        assert usage[0].estimated_cost_idr is not None
+        assert usage[0].pricing_source == ai_runtime_service.AMBIGUOUS_COST_MARKER
 
 
 def test_budget_warning_returned_when_spent_above_threshold(test_engine, monkeypatch):
@@ -374,19 +400,20 @@ def test_budget_warning_returned_when_spent_above_threshold(test_engine, monkeyp
 
 def test_concurrent_budget_requests_do_not_exceed_hard_cap(test_engine, monkeypatch):
     # Global advisory lock should serialize budget checks; with near-cap budget only one should pass.
+    # Preflight now uses conservative max-estimated cost (not token-only actual small cost).
     import threading
     from app.core.ai_budget_policy import AI_BUDGET_POLICY
 
     with Session(test_engine) as db:
         owner = _make_user(db, username="owner_ai_conc", role="owner")
         _ensure_agent(db, "char")
-        # Seed to just below hard cap so only one small-cost request can fit.
+        # Seed to just below hard cap so only one request can fit under conservative preflight.
         from sqlalchemy import func
         month_start = ai_runtime_service._now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         spent = db.execute(select(func.coalesce(func.sum(AIUsageEvent.estimated_cost_idr), 0)).where(AIUsageEvent.created_at >= month_start, AIUsageEvent.request_status == "success", AIUsageEvent.estimated_cost_idr.is_not(None))).scalar_one()
         spent_dec = Decimal(str(spent))
-        # leave room for exactly one request costing 0.03 IDR (10 in @1000/1M + 10 out @2000/1M)
-        one_cost = Decimal("0.03")
+        # Leave room for exactly one conservative preflight+actual small request.
+        one_cost = Decimal("50.00")
         target = Decimal(str(AI_BUDGET_POLICY.internal_hard_cap_idr)) - one_cost
         if spent_dec < target:
             db.add(AIUsageEvent(user_id=owner.id, conversation_id=None, agent_key="char", provider="openrouter", model="m", input_tokens=1, output_tokens=1, total_tokens=2, estimated_cost_idr=(target - spent_dec), pricing_source="owner_validated_test", request_status="success", correlation_id=uuid4()))
@@ -399,6 +426,9 @@ def test_concurrent_budget_requests_do_not_exceed_hard_cap(test_engine, monkeypa
         owner_id = owner.id
 
     _set_validated_pricing(monkeypatch)
+    # Keep max output small so one request can fit in the reserved room.
+    settings = get_settings()
+    monkeypatch.setattr(settings, "openrouter_max_estimated_output_tokens", 16)
     results = []
 
     def worker():
@@ -424,7 +454,7 @@ def test_concurrent_budget_requests_do_not_exceed_hard_cap(test_engine, monkeypa
     with Session(test_engine) as db:
         from sqlalchemy import func
         month_start = ai_runtime_service._now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        spent = db.execute(select(func.coalesce(func.sum(AIUsageEvent.estimated_cost_idr), 0)).where(AIUsageEvent.created_at >= month_start, AIUsageEvent.request_status == "success", AIUsageEvent.estimated_cost_idr.is_not(None))).scalar_one()
+        spent = db.execute(select(func.coalesce(func.sum(AIUsageEvent.estimated_cost_idr), 0)).where(AIUsageEvent.created_at >= month_start, AIUsageEvent.request_status.in_(["success","timeout"]), AIUsageEvent.estimated_cost_idr.is_not(None))).scalar_one()
         assert Decimal(str(spent)) <= Decimal("80000.00") + Decimal("0.10")
     assert any(r[0] == "ok" for r in results)
 
