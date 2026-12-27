@@ -48,6 +48,9 @@ class Settings(BaseSettings):
         default="http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
     )
 
+    # Link ringkasan eksekutif tanpa login. Kosong = fitur mati.
+    executive_share_token: SecretStr = Field(default=SecretStr(""))
+
     # AI / OpenRouter (Phase F) - server-side only. Never expose to frontend/logs/audit.
     openrouter_api_key: SecretStr = Field(default=SecretStr(""))
     openrouter_base_url: str = "https://openrouter.ai/api/v1"

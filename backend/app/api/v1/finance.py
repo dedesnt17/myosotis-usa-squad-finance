@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.api.authz import require_permission
@@ -39,7 +40,7 @@ from app.schemas.finance import (
     TransactionDraftUpdate,
     TransactionListResponse,
 )
-from app.services import finance_service
+from app.services import finance_service, transaction_import
 
 router = APIRouter(prefix="/api/v1/finance", tags=["finance"])
 
@@ -115,6 +116,29 @@ def update_account(
 
 
 # --- Transactions / drafts ---
+
+@router.post("/transactions/import")
+async def import_transactions(
+    request: Request,
+    commit: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    current: tuple[SessionRecord, User] = Depends(get_current_session_and_user),
+    _perm: User = Depends(require_permission(Permission.FINANCE_DRAFT_CREATE)),
+):
+    """Body = isi file .xlsx. commit=false hanya pratinjau; commit=true membuat draft."""
+    _csrf_for_authenticated_mutation(request, current)
+    actor, corr = _ctx(request, current)
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > transaction_import.MAX_FILE_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Ukuran file maksimal 2 MB.")
+    try:
+        return await run_in_threadpool(
+            transaction_import.run_import, db, actor=actor, data=bytes(data), commit=commit, correlation_id=corr
+        )
+    except transaction_import.ImportFileError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
 @router.post("/transactions/drafts", response_model=FinancialTransactionOut, status_code=status.HTTP_201_CREATED)
 def create_draft(

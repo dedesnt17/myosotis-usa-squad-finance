@@ -3,7 +3,9 @@ annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 argon2-cffi==25.1.0
+charset-normalizer==3.5.3
 click==8.5.1
+et_xmlfile==2.0.0
 fastapi==0.168.1
 h11==0.16.0
 httptools==0.9.0
@@ -11,6 +13,8 @@ httpx==0.28.1
 idna==3.22
 Mako==1.4.3
 MarkupSafe==3.0.4
+openpyxl==3.1.5
+pillow==13.0.0
 opentelemetry-api==1.46.1
 psycopg==3.3.10
 psycopg-binary==3.3.10
@@ -19,6 +23,7 @@ pydantic-settings==2.16.4
 pydantic_core==2.50.5
 python-dotenv==1.2.4
 PyYAML==6.0.5
+reportlab==5.2.0
 SQLAlchemy==2.1.10
 starlette==1.10.0
 typing-inspection==0.4.5

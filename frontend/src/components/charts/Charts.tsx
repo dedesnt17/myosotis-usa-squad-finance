@@ -102,3 +102,31 @@ export function DonutChart({ label, data, format = formatIDR }: { label: string;
     </>
   );
 }
+
+/** Tren bulanan dua seri: pemasukan dan pengeluaran. */
+export function MonthlyTrend({ data }: { data: { name: string; income: number; expense: number }[] }) {
+  if (!data.length) {
+    return <div className="chart-body"><EmptyState icon={ChartLine} title="Belum ada angka untuk digambar" detail="Grafik muncul setelah ada transaksi yang diposting." /></div>;
+  }
+  const text = data.map((d) => `${d.name}: pemasukan ${formatIDR(d.income)}, pengeluaran ${formatIDR(d.expense)}`).join("; ");
+  return (
+    <>
+      <div className="chart-body" role="img" aria-label={`Tren bulanan. ${text}`}>
+        <ResponsiveContainer width="100%" height={260}>
+          <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="#eceef1" vertical={false} />
+            <XAxis dataKey="name" {...axisProps} padding={{ left: 16, right: 16 }} />
+            <YAxis width={54} {...axisProps} tickFormatter={(v: number) => compact.format(v)} />
+            <Tooltip formatter={(v) => formatIDR(Number(v))} />
+            <Area type="monotone" dataKey="income" name="Pemasukan" stroke={CHART_BLUE} strokeWidth={2.5} fill={CHART_BLUE} fillOpacity={0.12} isAnimationActive={false} />
+            <Area type="monotone" dataKey="expense" name="Pengeluaran" stroke={CHART_RED} strokeWidth={2.5} fill={CHART_RED} fillOpacity={0.1} isAnimationActive={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="chart-legend">
+        <li><i style={{ background: CHART_BLUE }} />Pemasukan</li>
+        <li><i style={{ background: CHART_RED }} />Pengeluaran</li>
+      </ul>
+    </>
+  );
+}

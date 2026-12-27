@@ -36,6 +36,8 @@ export function AiWorkspacePage() {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [typingId, setTypingId] = useState<string | null>(null);
 
   const [listError, setListError] = useState<string | null>(null);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -92,6 +94,8 @@ export function AiWorkspacePage() {
   }, [loadList]);
 
   const handleNewChat = () => {
+    if (sending) return;
+    setTypingId(null);
     setActiveConversationId(null);
     setMessages([]);
     setThreadError(null);
@@ -102,6 +106,7 @@ export function AiWorkspacePage() {
 
   const handleSelectConversation = async (id: string) => {
     if (sending) return;
+    setTypingId(null);
     setActiveConversationId(id);
     setSendError(null);
     setMobileSidebarOpen(false);
@@ -121,6 +126,10 @@ export function AiWorkspacePage() {
 
     setSending(true);
     setSendError(null);
+    setTypingId(null);
+    // Tampilkan pesan user segera; composer dikosongkan selama menunggu jawaban.
+    setPending(content);
+    setDraft("");
 
     let conversationId = activeConversationId;
     try {
@@ -145,11 +154,12 @@ export function AiWorkspacePage() {
         return appended;
       });
       setConversations((prev) => upsertConversation(prev, result.conversation));
+      setTypingId(result.assistant_message.id);
       setLastBudget(result.budget || null);
-      setDraft("");
     } catch (err) {
       const mapped = mapAiError(err);
       setSendError(mapped);
+      setDraft((current) => current || content);
       // Keep draft text so user doesn't need to retype (especially pricing-blocked).
       // If conversation was created but send failed, keep it active and refresh list/detail.
       if (conversationId && !activeConversationId) {
@@ -164,12 +174,13 @@ export function AiWorkspacePage() {
         }
       }
     } finally {
+      setPending(null);
       setSending(false);
     }
   };
 
   return (
-    <div className="page-stack">
+    <div className="page-stack ai-page">
       <header className="page-heading">
         <div>
           <h2>AI Workspace</h2>
@@ -238,7 +249,6 @@ export function AiWorkspacePage() {
             </div>
 
             <div className="ai-agent-selector-wrap">
-              {activeConversation && <p className="muted small">Agent terkunci untuk percakapan ini.</p>}
               <AgentSelector value={activeAgentKey} onChange={handleAgentChange} disabled={!!activeConversation || sending} />
             </div>
 
@@ -268,6 +278,8 @@ export function AiWorkspacePage() {
               isDraft={!activeConversation}
               loading={loadingThread}
               sending={sending}
+              pending={pending}
+              typingId={typingId}
               error={threadError}
               onRetry={activeConversationId ? () => void loadThread(activeConversationId) : undefined}
             />

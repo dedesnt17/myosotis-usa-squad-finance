@@ -12,6 +12,8 @@ from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.finance import router as finance_router
 from app.api.v1.ai import router as ai_router
 from app.api.v1.users import router as users_router
+from app.api.v1.reports import router as reports_router
+from app.api.v1.public import router as public_router
 from app.core.config import get_settings
 from app.core.database import check_database_connection
 
@@ -44,7 +46,7 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-CSRF-Token", "Accept"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "X-Share-Token", "Accept"],
 )
 
 app.include_router(auth_router)
@@ -52,6 +54,8 @@ app.include_router(dashboard_router)
 app.include_router(finance_router)
 app.include_router(ai_router)
 app.include_router(users_router)
+app.include_router(reports_router)
+app.include_router(public_router)
 
 
 @app.get("/health", tags=["system"])

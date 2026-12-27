@@ -1,5 +1,4 @@
-import { CircleNotch } from "@phosphor-icons/react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { AgentIcon } from "./AgentIcon";
 import type { AIMessage } from "../../../lib/api/ai";
 import type { AgentProfile } from "./types";
@@ -12,21 +11,28 @@ type Props = {
   isDraft: boolean;
   loading?: boolean;
   sending?: boolean;
+  pending?: string | null;
+  typingId?: string | null;
   error?: string | null;
   onRetry?: () => void;
 };
 
-export function ChatThread({ agent, messages, isDraft, loading, sending, error, onRetry }: Props) {
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+export function ChatThread({ agent, messages, isDraft, loading, sending, pending, typingId, error, onRetry }: Props) {
+  const threadRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const el = bottomRef.current as (HTMLDivElement & { scrollIntoView?: (opts?: ScrollIntoViewOptions) => void }) | null;
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }, [messages.length, loading, sending]);
+    // Geser hanya area chat, bukan seluruh halaman.
+    const el = threadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, loading, sending, pending]);
 
-  if (loading) {
+  // Ikuti jawaban yang sedang diketik, kecuali user sedang membaca ke atas.
+  const follow = useCallback(() => {
+    const el = threadRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  if (loading && !sending) {
     return (
       <div className="chat-thread chat-thread-empty">
         <div className="spinner" aria-hidden="true" />
@@ -43,34 +49,38 @@ export function ChatThread({ agent, messages, isDraft, loading, sending, error, 
     );
   }
 
-  if (messages.length === 0) {
+  if (messages.length === 0 && !sending) {
     return (
       <div className="chat-thread chat-thread-empty">
         <AgentIcon agent={agent.key} />
         <h3 className="chat-empty-title">{isDraft ? `Mulai percakapan dengan ${agent.name}` : `Percakapan dengan ${agent.name}`}</h3>
         <p className="muted">{agent.description}</p>
-        {sending && (
-        <div className="chat-sending-indicator" aria-live="polite">
-          <CircleNotch size={16} aria-hidden="true" />
-          <span>{agent.name} sedang memproses...</span>
-        </div>
-        )}
       </div>
     );
   }
 
   return (
-    <div className="chat-thread" aria-label="Riwayat chat" aria-live="polite">
-      {messages.map((msg) => (
-        <MessageBubble key={msg.id} message={msg} agentName={agent.name} agentTone={agent.key} />
+    <div className="chat-thread" ref={threadRef} aria-label="Riwayat chat" aria-live="polite">
+      {messages.map((msg, index) => (
+        <MessageBubble key={msg.id} request={messages[index - 1]?.content} message={msg} agentName={agent.name} agentTone={agent.key} typing={msg.id === typingId} onTyping={follow} />
       ))}
-      {sending && (
-        <div className="chat-sending-indicator" aria-live="polite">
-          <CircleNotch size={16} aria-hidden="true" />
-          <span>{agent.name} sedang memproses...</span>
+      {pending && (
+        <div className="chat-row chat-row-user">
+          <div className="chat-bubble chat-bubble-user">
+            <div className="chat-bubble-meta"><span className="chat-bubble-author">You</span></div>
+            <div className="chat-bubble-content">{pending}</div>
+          </div>
         </div>
       )}
-      <div ref={bottomRef} />
+      {sending && (
+        <div className="chat-row chat-row-assistant">
+          <AgentIcon agent={agent.key} />
+          <div className="chat-bubble chat-bubble-assistant chat-thinking" role="status">
+            <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+            <span>{agent.name} sedang memproses...</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

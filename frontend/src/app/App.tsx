@@ -10,10 +10,14 @@ import { ContractsPage } from "../features/contracts/ContractsPage";
 import { TaskCenterPage } from "../features/tasks/TaskCenterPage";
 import { ReportsPage } from "../features/reports/ReportsPage";
 import { ActivityLogsPage } from "../features/activity-logs/ActivityLogsPage";
+import { SummaryPage } from "../features/summary/SummaryPage";
 
 export function App() {
   return (
     <Routes>
+      {/* Tanpa login: akses dijaga token link rahasia di backend. */}
+      <Route path="/ringkasan" element={<SummaryPage />} />
+
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>

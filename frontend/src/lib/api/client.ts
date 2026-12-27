@@ -65,6 +65,7 @@ function extractErrorInfo(body: unknown, fallback: string): { detail: string; co
 type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  file?: Blob;
   csrf?: boolean;
   headers?: Record<string, string>;
 };
@@ -81,6 +82,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers["Content-Type"] = "application/json";
   }
 
+  if (options.file) {
+    headers["Content-Type"] = "application/octet-stream";
+  }
+
   if (options.csrf ?? isMutation) {
     const csrf = getCsrfToken();
     if (csrf) headers["X-CSRF-Token"] = csrf;
@@ -92,7 +97,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       method,
       credentials: "include",
       headers,
-      body: bodyToString(options.body),
+      body: options.file ?? bodyToString(options.body),
     });
   } catch {
     // Jangan sertakan error asli: dapat berisi detail koneksi/internal.

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowClockwise, ArrowsLeftRight, Bank, BookOpen, Check, CheckCircle, Coins, Eye, HandCoins, MagnifyingGlass, Money, PaperPlaneTilt, PencilSimple, Plus, Prohibit, Receipt, SquaresFour, TreeStructure, ArrowCounterClockwise, UploadSimple, Wallet, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsLeftRight, Bank, BookOpen, Check, CheckCircle, Coins, Eye, HandCoins, MagnifyingGlass, Money, PaperPlaneTilt, PencilSimple, Plus, Prohibit, Receipt, SquaresFour, TreeStructure, ArrowCounterClockwise, UploadSimple, FileXls, Wallet, WarningCircle, X } from "@phosphor-icons/react";
 import { LineAreaChart, ChartCard, DonutChart, CHART_BLACK, CHART_BLUE, CHART_RED } from "../../components/charts/Charts";
 import { MetricCard } from "../../components/ui/MetricCard";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useAuth } from "../../lib/auth/AuthContext";
 import { EmptyState, ErrorState } from "../../components/feedback/States";
 import { ApiError, NetworkError } from "../../lib/api/client";
+import { ImportModal } from "./components/ImportModal";
 import { TransactionFormModal } from "./components/TransactionFormModal";
 import { AccountFormModal } from "./components/AccountFormModal";
 import {
@@ -202,6 +203,7 @@ export function FinanceCenterPage() {
   const [actionNote, setActionNote] = useState("");
   const busyRef = useRef(false);
   const [query, setQuery] = useState("");
+  const [showImport, setShowImport] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
 
   const visibleTransactions = transactions.filter((t) =>
@@ -564,6 +566,7 @@ export function FinanceCenterPage() {
             <div><p className="panel-label">Transactions</p><h3>Daftar transaksi</h3></div>
             <div className="row-actions">
               <button className="btn btn-secondary btn-small" onClick={() => void loadTransactions()} disabled={loading.transactions}><ArrowClockwise size={15} aria-hidden="true" />Refresh</button>
+              <button className="btn btn-secondary btn-small" onClick={() => setShowImport(true)} disabled={actionBusy}><FileXls size={15} aria-hidden="true" />Impor Excel</button>
               <button className="btn btn-primary btn-small" onClick={() => void openCreateForm()} disabled={actionBusy}><Plus size={15} aria-hidden="true" />Buat Draft</button>
             </div>
           </div>
@@ -810,6 +813,17 @@ export function FinanceCenterPage() {
             )}
           </div>
         </div>
+      )}
+
+      {showImport && (
+        <ImportModal
+          onClose={() => setShowImport(false)}
+          onImported={(created) => {
+            setShowImport(false);
+            setActionMsg({ tone: "ok", text: `${created} draft dibuat dari Excel. Submit dan approve seperti biasa.` });
+            void refreshWorkflowData();
+          }}
+        />
       )}
 
       {draftForm && (

@@ -281,6 +281,33 @@ export async function reverseTransaction(txId: string, action: TransactionAction
   });
 }
 
+export interface ImportRow {
+  row: number;
+  transaction_date: string;
+  type: string;
+  amount: string;
+  description: string;
+  errors: string[];
+  already_imported: boolean;
+  possible_duplicate: boolean;
+}
+
+export interface ImportResult {
+  committed: boolean;
+  created: number;
+  total: number;
+  invalid: number;
+  rows: ImportRow[];
+}
+
+export async function importTransactions(file: File, commit: boolean): Promise<ImportResult> {
+  return apiRequest<ImportResult>(`/api/v1/finance/transactions/import?commit=${commit}`, {
+    method: "POST",
+    file,
+    csrf: true,
+  });
+}
+
 export function newIdempotencyKey(): string {
   const c = globalThis.crypto as Crypto | undefined;
   if (c && typeof c.randomUUID === "function") return c.randomUUID();

@@ -15,6 +15,8 @@ from app.core.config import get_settings
 from app.core.permissions import Permission, role_has_permission
 from app.models.ai import AIConversation, AIMessage, AIUsageEvent
 from app.models.identity import Agent, User
+from app.services.ai_finance_context import build_finance_context
+from app.services.ai_draft_context import build_draft_context
 from app.services.ai.errors import (
     AIConfigError,
     AIProviderAuthError,
@@ -397,6 +399,10 @@ def send_message(
         history = _load_history(db, conversation_id=conv.id)
         system_prompt = AGENT_SYSTEM_INSTRUCTIONS[agent_key]
         messages = [ProviderMessage(role="system", content=system_prompt)]
+        if agent_key == "racha":
+            messages.append(ProviderMessage(role="system", content=build_finance_context(db, actor=actor)))
+        elif agent_key == "char":
+            messages.append(ProviderMessage(role="system", content=build_draft_context(db, actor=actor)))
         for m in history:
             if m.role in {"user", "assistant", "system"}:
                 messages.append(ProviderMessage(role=m.role, content=m.content))
